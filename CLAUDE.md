@@ -12,6 +12,7 @@ Code and tests are the only truth for behaviour and UI. Docs say only what code 
 | `docs/product/views.md` | agent | windows, views, navigation purpose (`TestIA` checks the list) |
 | `docs/product/decisions.md` | agent | product choices in force and the rejections worth keeping |
 | `docs/product/code-map.md` | agent | Chinese guide for reading and changing the code by hand |
+| `docs/product/axiomatic-design.html` | agent | Chinese visual explainer: MIT axiomatic design applied to the product (FR × DP matrix) |
 | `docs/agent/architecture.md` | agent | module boundaries and why, data layout, budgets |
 | `docs/agent/verification.md` | agent | screenshot scenarios, fixtures, benchmarks, pitfalls |
 | `ISSUES.md` | both | known problems, delete an entry once fixed |

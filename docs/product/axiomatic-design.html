@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>公理设计 · 用 Sheaf 讲明白</title>
+<style>
+:root{
+  --bg:#fbfaf7;--fg:#1d1d1f;--mute:#6b6b70;--line:#e3e1dc;--card:#fff;
+  --x:#2f6fd6;--x-bg:#e8f0fd;--diag:#1d1d1f;--bad:#d4473b;--bad-bg:#fdeceb;--ok:#2e8b57;--warn:#b7791f;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#161618;--fg:#ececee;--mute:#9a9aa1;--line:#2e2e33;--card:#1f1f23;
+  --x:#6ea0ff;--x-bg:#1f2c45;--diag:#ececee;--bad:#ff7a6e;--bad-bg:#43211e;--ok:#5cc28a;--warn:#e0a84a;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,"PingFang SC","Helvetica Neue",sans-serif}
+main{max-width:860px;margin:0 auto;padding:56px 24px 96px}
+h1{font-size:34px;line-height:1.25;margin:0 0 8px;letter-spacing:-.01em}
+h2{font-size:22px;margin:64px 0 6px}
+.lede{color:var(--mute);font-size:18px;margin:0}
+.step{font:600 12px/1 ui-monospace,Menlo,monospace;color:var(--x);letter-spacing:.08em}
+p{margin:10px 0}
+.mute{color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:680px){.two,.three{grid-template-columns:1fr!important}}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+label{display:block;font-size:14px;color:var(--mute);margin-top:10px}
+input[type=range]{width:100%;accent-color:var(--x)}
+.meter{margin-top:14px;font-size:13px}
+.bar{position:relative;height:10px;border-radius:5px;background:var(--line);margin:4px 0 8px;overflow:hidden}
+.bar .zone{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--ok) 30%,transparent)}
+.bar .fill{position:absolute;top:0;bottom:0;left:0;background:var(--x);border-radius:5px;transition:width .08s}
+.bar.temp{background:linear-gradient(90deg,#4f8fe8,#e8e4dc 50%,#e2573f)}
+.bar.temp .dot{position:absolute;top:-2px;width:4px;height:14px;background:var(--fg);border-radius:2px;transition:left .08s}
+.result{font-weight:600;margin-top:6px;min-height:1.7em}
+.result.ok{color:var(--ok)}
+.mini{display:inline-grid;gap:3px;margin:8px 0}
+.mini span{width:30px;height:30px;border-radius:6px;display:grid;place-items:center;font-weight:700;font-size:14px;border:1px solid var(--line)}
+.mini .on{background:var(--x-bg);color:var(--x);border-color:transparent}
+.mini .up{background:var(--bad-bg);color:var(--bad);border-color:transparent}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px}
+.tag.good{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.tag.mid{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.tag.bad{background:var(--bad-bg);color:var(--bad)}
+.mx-wrap{overflow-x:auto}
+table.mx{border-collapse:separate;border-spacing:4px;margin:8px 0}
+.mx th{font:600 12px ui-monospace,Menlo,monospace;color:var(--mute);padding:0 4px;white-space:nowrap}
+.mx th.row{text-align:right}
+.mx th.hl{color:var(--fg)}
+.mx td{width:38px;height:38px;border-radius:7px;text-align:center;font-weight:700;cursor:pointer;border:1px solid var(--line);transition:background .15s,transform .1s}
+.mx td.x{background:var(--x-bg);color:var(--x);border-color:transparent}
+.mx td.d{background:var(--diag);color:var(--bg);border-color:transparent}
+.mx td.upper{background:repeating-linear-gradient(45deg,transparent 0 5px,color-mix(in srgb,var(--line) 70%,transparent) 5px 6px)}
+.mx td.risk{outline:2px dashed var(--warn);outline-offset:-3px}
+.mx td.bad{background:var(--bad);color:#fff;border-color:transparent}
+.mx td.sel{transform:scale(1.12);box-shadow:0 0 0 2px var(--fg)}
+.mx td.shared{box-shadow:inset 0 0 0 2px var(--warn)}
+.info{min-height:96px}
+.info b{display:block;margin-bottom:2px}
+.status{font-size:18px;font-weight:700;margin:4px 0 12px}
+.status.ok{color:var(--ok)}.status.bad{color:var(--bad)}
+.toggles{display:grid;gap:10px;margin-top:14px}
+.toggle{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:10px;cursor:pointer;background:var(--card)}
+.toggle input{margin-top:5px;accent-color:var(--bad)}
+.toggle.on{border-color:var(--bad);background:var(--bad-bg)}
+.toggle small{display:block;color:var(--mute)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin:6px 0 4px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:5px}
+dl.fr{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 14px;font-size:14px;margin:12px 0}
+dl.fr dt{font:600 12px ui-monospace,Menlo,monospace;color:var(--mute);padding-top:2px}
+dl.fr dd{margin:0}
+dl.fr .h{font-weight:600;color:var(--mute);font-size:12px}
+ul{padding-left:20px}
+li{margin:6px 0}
+</style>
+</head>
+<body>
+<main>
+
+<p class="step">MIT 公理设计 · Nam Suh</p>
+<h1>改一处，会不会牵连别处？</h1>
+<p class="lede">公理设计用一张表回答这个问题。先拿水龙头讲明白，再用它检查 Sheaf。</p>
+
+<h2>一个水龙头</h2>
+<p>洗手时你要两件事：<b>水温合适</b>、<b>水量合适</b>，这两件叫<b>功能需求（FR）</b>。你能拧的把手叫<b>设计参数（DP）</b>。把两条指示都调进绿色区域试试。</p>
+
+<div class="two">
+  <div class="card" id="dual">
+    <b>双把手：热水 + 冷水</b>
+    <label>热水把手 <input type="range" min="0" max="100" value="20" data-k="h"></label>
+    <label>冷水把手 <input type="range" min="0" max="100" value="70" data-k="c"></label>
+    <div class="meter">温度<div class="bar temp"><div class="zone"></div><div class="dot"></div></div>
+    水量<div class="bar flow"><div class="zone"></div><div class="fill"></div></div></div>
+    <div class="result"></div>
+  </div>
+  <div class="card" id="lever">
+    <b>单把手：左右 + 上下</b>
+    <label>左右（只管温度） <input type="range" min="0" max="100" value="25" data-k="t"></label>
+    <label>上下（只管水量） <input type="range" min="0" max="100" value="85" data-k="f"></label>
+    <div class="meter">温度<div class="bar temp"><div class="zone"></div><div class="dot"></div></div>
+    水量<div class="bar flow"><div class="zone"></div><div class="fill"></div></div></div>
+    <div class="result"></div>
+  </div>
+</div>
+<p class="mute">双把手：拧哪个，温度和水量都会变，只能来回试。单把手：一个方向只管一件事，各调一次就好。</p>
+
+<h2>画成表，就三种情况</h2>
+<p>行是需求，列是参数。格子里有 X，表示这个参数会影响这个需求。</p>
+<div class="three">
+  <div class="card"><span class="tag good">无耦合 · 最好</span>
+    <div class="mini" style="grid-template-columns:repeat(2,30px)"><span class="on">X</span><span></span><span></span><span class="on">X</span></div>
+    <p>X 只在对角线上。一个旋钮管一件事，顺序随便。<br><span class="mute">单把手龙头</span></p></div>
+  <div class="card"><span class="tag mid">解耦 · 可以接受</span>
+    <div class="mini" style="grid-template-columns:repeat(2,30px)"><span class="on">X</span><span></span><span class="on">X</span><span class="on">X</span></div>
+    <p>X 都在对角线及左下方，也就是<b>下三角</b>。先定参数 1 再定参数 2，一次调好。</p></div>
+  <div class="card"><span class="tag bad">耦合 · 要避免</span>
+    <div class="mini" style="grid-template-columns:repeat(2,30px)"><span class="on">X</span><span class="up">X</span><span class="on">X</span><span class="on">X</span></div>
+    <p>右上角也有 X，互相牵制，怎么排顺序都得返工。<br><span class="mute">双把手龙头</span></p></div>
+</div>
+<p><b>独立公理</b>就一句话：好设计的表要么是对角的，要么是下三角的。问「是不是下三角」，就是问「能不能按某个顺序一步步定下来」。</p>
+
+<h2>换成 Sheaf：9 个需求，9 个模块</h2>
+<p>把 Sheaf 要做的事列成 9 条 FR，每条配一个主要负责的模块（DP）。点任意格子看原因。</p>
+<dl class="fr" id="frlist"></dl>
+
+<div class="card">
+  <div class="status" id="status"></div>
+  <div class="legend">
+    <span><i style="background:var(--diag)"></i>主要负责</span>
+    <span><i style="background:var(--x-bg)"></i>也会影响（左下，没问题）</span>
+    <span><i style="outline:2px dashed var(--warn);outline-offset:-3px"></i>差点耦合的地方</span>
+    <span><i style="background:var(--bad)"></i>耦合了</span>
+  </div>
+  <div class="mx-wrap"><table class="mx" id="mx"></table></div>
+  <div class="info" id="info"><span class="mute">点一个格子看看。</span></div>
+</div>
+
+<h2>真正值得看的：差点出现的右上角</h2>
+<p>表现在是下三角，但有 3 个格子是靠某个机制才保持空白的。打开开关，模拟拿掉这个机制：</p>
+<div class="toggles" id="toggles"></div>
+
+<h2>还有一个取舍</h2>
+<p>「对比分支」这一个参数同时决定两件事：看「全部改动」时拿什么做基准（FR5），以及 MR/PR 合到哪个分支（FR8）。表上它仍是下三角，但这意味着 <b>MR 的目标只能跟着审查的基准走</b>。哪天需要两者不同，FR8 就得有自己的参数，否则会耦合。表中这两格加了黄框。</p>
+
+<h2>这东西有什么用</h2>
+<ul>
+  <li><b>评审架构</b>：右上角一出现 X，就是该拆模块或调整依赖方向的信号。</li>
+  <li><b>安排顺序</b>：下三角的行序就是实现、修改、排查问题的顺序，从底层往上走。</li>
+  <li><b>找风险</b>：靠某个机制「挡住」的耦合，正是不能随手删掉的那个机制。</li>
+</ul>
+<p class="mute">Sheaf 已经用 <code>archtest.TestDependencies</code> 在代码层面强制了依赖方向；公理设计是在「需求」这一层再检查一遍。本页依据 docs/product 和 docs/agent/architecture.md 整理，没有逐个对照代码。</p>
+
+</main>
+<script>
+// ---------- faucet ----------
+const T=[55,68], F=[40,62];
+function paint(card, temp, flow){
+  card.querySelectorAll('.temp .zone').forEach(z=>{z.style.left=T[0]+'%';z.style.width=(T[1]-T[0])+'%'});
+  card.querySelectorAll('.flow .zone').forEach(z=>{z.style.left=F[0]+'%';z.style.width=(F[1]-F[0])+'%'});
+  card.querySelector('.dot').style.left=`calc(${temp}% - 2px)`;
+  card.querySelector('.fill').style.width=flow+'%';
+  const ok=temp>=T[0]&&temp<=T[1]&&flow>=F[0]&&flow<=F[1];
+  const r=card.querySelector('.result');
+  r.className='result'+(ok?' ok':'');
+  r.textContent=ok?`调好了，拧了 ${card._moves} 次`:(card._moves?`已经拧了 ${card._moves} 次`:'');
+}
+function faucet(id, calc){
+  const card=document.getElementById(id); card._moves=0;
+  const ins=[...card.querySelectorAll('input')];
+  const update=()=>{const v={};ins.forEach(i=>v[i.dataset.k]=+i.value);const [t,f]=calc(v);paint(card,t,f)};
+  ins.forEach(i=>{i.addEventListener('change',()=>{card._moves++;update()});i.addEventListener('input',update)});
+  update();
+}
+faucet('dual',({h,c})=>{const s=h+c;return [s?100*h/s:50, Math.min(100,s/2)]});
+faucet('lever',({t,f})=>[t,f]);
+
+// ---------- matrix ----------
+const FR=['发现仓库，建立提交索引','感知变化，及时更新','按需求号归集分支和提交','显示各仓库走到哪个阶段','呈现给 master 的全部改动','单独审一个提交','发布后按需求号回溯','少量批量写操作','不开 GUI 给 Agent 查询'];
+const DP=['discover + 增量列式索引','watch + 去抖 + 记住 ref tip','需求号匹配规则','合并流程 + 索引上算分支关系','对比分支 + 按需 diff + 虚拟差异流','改动窗口 + remerge-diff','保留不可达提交 + 搜提交说明','gitops 计划/执行 + 白名单 + 确认','CLI 共用 session + 工作区锁'];
+const WHY={
+ '2,1':'监听到变化后，由索引增量读取新提交。',
+ '3,1':'需求号要在索引里的分支和提交上匹配。',
+ '4,1':'阶段由索引里的分支关系和领先/落后算出。',
+ '4,2':'刷新远端后发现已合并，阶段要跟着更新。',
+ '4,3':'先知道需求对应哪些分支，才能看它们走到哪一步。',
+ '5,2':'文件变了，差异流顶部提示「内容已变化 · 刷新」。',
+ '5,3':'改动流只包含需求号匹配到的分支。',
+ '5,4':'「待合 阶段」这几个视图用的是合并流程配置。',
+ '5,5':'对比分支决定「全部改动」的比较基准。这个参数同时也是 MR/PR 的目标（见 FR8 行）。',
+ '6,1':'提交列表来自索引。',
+ '6,5':'独立改动窗口沿用所选文件的比较范围。',
+ '7,1':'分支删了，索引里保留的提交还在，才能回溯。',
+ '7,3':'回溯靠提交标题里的需求号。',
+ '8,3':'批量操作只针对需求涉及的仓库和分支。',
+ '8,4':'分支都已合并时，按钮置灰。',
+ '8,5':'对比分支同时是创建 MR/PR 的目标分支。和 FR5 共用同一个参数，是一个取舍。',
+ '9,1':'CLI 读同一份索引缓存。',
+ '9,3':'CLI 用和 GUI 同一套需求号判定。',
+ '9,4':'status / check 命令输出各仓库阶段。',
+ '9,7':'按号查询历史提交。'
+};
+const DIAG=['发现仓库、建立索引，就是 discover + index 的本职。','watch 分类变化，去抖后只读新增的 ref。','分支名含完整需求号、提交标题写法、关注名单。','合并流程配置每个阶段的目标分支，在索引上算进没进。','差异按需从 git 取，用虚拟控件分仓库逐文件展示。','冲突解决提交用 remerge-diff 看相对重新合并的改动。','不可达提交不从索引里删，加上提交说明搜索和归档。','先出计划给人确认，再逐行执行，只跑白名单命令。','CLI 与 GUI 共用 session 判定和数据目录。'];
+const SHARED=new Set(['5,5','8,5']);
+const RISKS=[
+ {cell:'1,9',title:'去掉工作区锁和缓存锁',
+  now:'CLI 也会写 index.bin 和 derived.bin。现在：GUI 持锁时 CLI 跳过索引写入；derived.bin 有单独的锁，先合并再原子替换。',
+  bad:'CLI（DP9）会覆盖 GUI 正在用的缓存，FR1 的结果取决于 CLI 什么时候跑。'},
+ {cell:'1,8',title:'写操作直接改索引，不再经过 watch',
+  now:'fetch、快进会改 ref，但写操作不碰索引：仓库变了，由 watch（DP2）发现，再增量更新。写的结果是经过仓库状态传回来的。',
+  bad:'写模块（DP8）直接操作索引，FR1 的正确性就依赖写操作的每一条路径。'},
+ {cell:'4,5',title:'切换「查看」时也改阶段进度',
+  now:'文档明确规定：切换「全部改动 / 未提交 / 待合」只换差异和行数，左侧阶段仍按合并流程判断。',
+  bad:'选个视图就改变「这个需求走到哪了」，对比分支（DP5）牵动了 FR4。'}
+];
+const base=new Set(['1,1','2,1','2,2','3,1','3,3','4,1','4,2','4,3','4,4','5,2','5,3','5,4','5,5','6,1','6,5','6,6','7,1','7,3','7,7','8,3','8,4','8,5','8,8','9,1','9,3','9,4','9,7','9,9']);
+const active=new Set();
+let sel=null;
+
+document.getElementById('frlist').innerHTML='<dt></dt><dd class="h">功能需求 FR（要什么）</dd><dd class="h">设计参数 DP（靠什么）</dd>'+
+  FR.map((f,i)=>`<dt>${i+1}</dt><dd>${f}</dd><dd>${DP[i]}</dd>`).join('');
+
+const mx=document.getElementById('mx');
+function render(){
+  let h='<tr><th></th>'+DP.map((_,j)=>`<th class="${sel&&sel[1]==j+1?'hl':''}">DP${j+1}</th>`).join('')+'</tr>';
+  for(let i=1;i<=9;i++){
+    h+=`<tr><th class="row ${sel&&sel[0]==i?'hl':''}">FR${i}</th>`;
+    for(let j=1;j<=9;j++){
+      const k=i+','+j, risk=RISKS.find(r=>r.cell===k);
+      let c=[], t='';
+      if(i===j){c.push('d');t='X'}
+      else if(base.has(k)){c.push('x');t='X'}
+      else if(j>i) c.push('upper');
+      if(risk){ if(active.has(k)){c=['bad'];t='X'} else c.push('risk') }
+      if(SHARED.has(k)) c.push('shared');
+      if(sel&&sel.join()===k) c.push('sel');
+      h+=`<td class="${c.join(' ')}" data-k="${k}">${t}</td>`;
+    }
+    h+='</tr>';
+  }
+  mx.innerHTML=h;
+  const st=document.getElementById('status');
+  if(active.size){st.className='status bad';st.textContent=`右上角出现 ${active.size} 个 X → 耦合，改一处会牵连别处`}
+  else{st.className='status ok';st.textContent='下三角 ✓ 解耦设计：按 DP1 → DP9 的顺序定下来，不用返工'}
+}
+mx.addEventListener('click',e=>{
+  const td=e.target.closest('td'); if(!td) return;
+  const [i,j]=td.dataset.k.split(',').map(Number); sel=[i,j]; render();
+  const k=td.dataset.k, risk=RISKS.find(r=>r.cell===k), info=document.getElementById('info');
+  const head=`<b>FR${i} ${FR[i-1]}　←　DP${j} ${DP[j-1]}</b>`;
+  let body;
+  if(risk) body=active.has(k)?`<span style="color:var(--bad)">耦合：${risk.bad}</span>`:`空白，但差点不是。${risk.now}`;
+  else if(i===j) body=(WHY[k]?WHY[k]+' ':'')+DIAG[i-1];
+  else if(base.has(k)) body=WHY[k];
+  else if(j>i) body='右上角，空白。下层模块不依赖上层的需求，这正是下三角的意思。';
+  else body='无关。';
+  info.innerHTML=head+body;
+});
+
+const tg=document.getElementById('toggles');
+tg.innerHTML=RISKS.map((r,n)=>{const [i,j]=r.cell.split(',');return `<label class="toggle" data-n="${n}"><input type="checkbox"><span><b>${r.title}</b>（格子 FR${i} × DP${j}）<small>${r.now}</small></span></label>`}).join('');
+tg.addEventListener('change',e=>{
+  const lab=e.target.closest('.toggle'), r=RISKS[lab.dataset.n];
+  e.target.checked?active.add(r.cell):active.delete(r.cell);
+  lab.classList.toggle('on',e.target.checked);
+  lab.querySelector('small').textContent=e.target.checked?r.bad:r.now;
+  render();
+});
+render();
+</script>
+</body>
+</html>
