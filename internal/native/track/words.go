@@ -203,6 +203,9 @@ type words struct {
 	Restore           string
 	ArchivedToast     string
 	RestoredToast     string
+	NewChanges        string
+	ChangedCount      string
+	ChangedTip        string
 	InRepos           string
 	ReposPane         string
 	ReposPaneEmpty    string
@@ -436,6 +439,9 @@ var tr = i18n.New(words{
 	Restore:           "恢复",
 	ArchivedToast:     "已归档 {id}",
 	RestoredToast:     "已恢复 {id}",
+	NewChanges:        "有新改动",
+	ChangedCount:      "{n} 个有新改动",
+	ChangedTip:        "归档后又有新提交或未提交改动；还要继续做就右键恢复",
 	InRepos:           "{name} 在各仓库",
 	ReposPane:         "各仓库进度",
 	ReposPaneEmpty:    "选个需求，看它在各仓库的进度",
@@ -667,6 +673,9 @@ var tr = i18n.New(words{
 	Restore:           "Restore",
 	ArchivedToast:     "Archived {id}",
 	RestoredToast:     "Restored {id}",
+	NewChanges:        "New changes",
+	ChangedCount:      "{n} with new changes",
+	ChangedTip:        "New commits or uncommitted changes since it was archived; restore it from the context menu to keep working on it",
 	InRepos:           "{name} across repos",
 	ReposPane:         "Repo progress",
 	ReposPaneEmpty:    "Pick a requirement to see its progress in each repo",

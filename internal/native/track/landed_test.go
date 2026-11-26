@@ -183,6 +183,37 @@ func TestFoldedArchivedGroupStillShowsSearchHitsAndTheShownRequirement(t *testin
 	}
 }
 
+func TestArchivedRequirementWithNewWorkIsMarked(t *testing.T) {
+	h := openArchived(t, "en-US")
+	if h.TT.HasText("New changes") || h.TT.HasText("1 with new changes") {
+		t.Fatalf("nothing changed since archiving: %q", h.TT.Texts())
+	}
+	shotWrite(t, filepath.Join(h.H.S.Root, "repo-c-LAND-1002", "more.txt"), "more\n", 0o644)
+	h.H.S.RefreshDirty(t.Context(), nil, true)
+	h.p.loadReqs()
+	h.Until("the changed archived requirement", func() bool {
+		for _, r := range h.p.reqs {
+			if r.ID == "LAND-1002" {
+				return r.Changed && r.Stage == session.StageArchived
+			}
+		}
+		return false
+	})
+	h.TT.Frame()
+	if !h.TT.HasText("1 with new changes") {
+		t.Errorf("the folded group counts the changed requirement: %q", h.TT.Texts())
+	}
+	h.Shot("track-archived-changed-folded")
+	if err := h.TT.Click("Archived"); err != nil {
+		t.Fatal(err)
+	}
+	h.TT.Frame()
+	if !h.TT.HasText("New changes") || h.TT.HasText("1 with new changes") {
+		t.Errorf("the open group marks the row instead: %q", h.TT.Texts())
+	}
+	h.Shot("track-archived-changed-open")
+}
+
 // railShots are the left pane's states at 1440 wide: landed folded and open, a title being edited, a search with its
 // commit-text line.
 func railShots(t *testing.T) {

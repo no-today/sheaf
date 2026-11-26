@@ -34,6 +34,10 @@ type Requirement struct {
 	Repos    int    `json:"repos"`    // repos that hold its commits or a working directory branch named after it
 	Latest   int64  `json:"latest"`   // unix seconds of its newest commit or branch tip
 	Named    bool   `json:"named"`    // Title is the user's own (SetRequirementName), not the commit's
+	// Changed is set on an archived requirement that has a commit newer than its archiving or uncommitted files on a
+	// branch named after it: more work came in after it was put away.
+	Changed bool `json:"changed"`
+	dirty   bool // uncommitted files on a working directory branch named after it
 }
 
 // CheckRequirement is "" when pattern is a usable requirement pattern, else why not, in the English of the error.
@@ -106,6 +110,7 @@ func (s *Session) Requirements(ctx context.Context) ([]Requirement, error) {
 	names := maps.Clone(s.cfg.RequirementNames)
 	archived := slices.Clone(s.cfg.Archived)
 	s.mu.Unlock()
+	at := s.archivedAt(archived)
 	for i := range list {
 		if n := names[list[i].ID]; n != "" {
 			list[i].Title, list[i].Named = n, true
@@ -114,12 +119,39 @@ func (s *Session) Requirements(ctx context.Context) ([]Requirement, error) {
 		list[i].Archived = slices.Contains(archived, list[i].ID)
 		if list[i].Archived {
 			list[i].Stage = StageArchived
+			list[i].Changed = list[i].dirty || list[i].Latest > at[list[i].ID]
 		}
 	}
 	slices.SortStableFunc(list, func(a, b Requirement) int {
 		return cmp.Or(cmp.Compare(StageRank(a.Stage), StageRank(b.Stage)), cmp.Compare(b.Latest, a.Latest))
 	})
 	return list, nil
+}
+
+// archivedAt is when each of the archived requirements was archived. One archived before the time was kept is given
+// the present: only work after this first read counts as a change. Failing to save that only means it is given again.
+func (s *Session) archivedAt(archived []string) map[string]int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var missing []string
+	for _, id := range archived {
+		if _, ok := s.cfg.ArchivedAt[id]; !ok {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) > 0 {
+		at := maps.Clone(s.cfg.ArchivedAt)
+		if at == nil {
+			at = map[string]int64{}
+		}
+		now := s.opts.Now().Unix()
+		for _, id := range missing {
+			at[id] = now
+		}
+		s.cfg.ArchivedAt = at
+		_ = s.saveConfig()
+	}
+	return maps.Clone(s.cfg.ArchivedAt)
 }
 
 // SetRequirementName gives requirement id a title of its own, which Requirements then reports instead of the commits'.
@@ -463,7 +495,7 @@ func (s *Session) requirements(ctx context.Context) ([]Requirement, []patchJob, 
 		// Uncommitted files on a branch named after the number count even before its first commit.
 		for _, b := range d.dirty {
 			if named(b.branch) {
-				req.Stage = StageDev
+				req.Stage, req.dirty = StageDev, true
 				repos[b.repo] = true
 				req.Latest = max(req.Latest, b.at)
 			}

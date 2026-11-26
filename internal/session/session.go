@@ -47,10 +47,12 @@ type Config struct {
 	// RequirementNames are the titles the user gave requirements, by number: they replace the title found in commits.
 	RequirementNames map[string]string `json:"requirementNames,omitempty"`
 	// Tracked are the requirement numbers the user follows, in the order added; only these are listed.
-	Tracked      []string    `json:"tracked,omitempty"`
-	MergeFlow    []MergeStep `json:"mergeFlow,omitempty"`
-	Archived     []string    `json:"archived,omitempty"`
-	BaselineOnly []string    `json:"baselineOnly,omitempty"`
+	Tracked   []string    `json:"tracked,omitempty"`
+	MergeFlow []MergeStep `json:"mergeFlow,omitempty"`
+	Archived  []string    `json:"archived,omitempty"`
+	// ArchivedAt is when each archived requirement was archived (unix seconds): work newer than it is shown as a change.
+	ArchivedAt   map[string]int64 `json:"archivedAt,omitempty"`
+	BaselineOnly []string         `json:"baselineOnly,omitempty"`
 	// GlabConfig is the workspace's own glab configuration directory (GLAB_CONFIG_DIR); "" = the system's glab login.
 	GlabConfig string `json:"glabConfig,omitempty"`
 }

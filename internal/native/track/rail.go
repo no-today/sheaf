@@ -193,6 +193,9 @@ func (p *Page) reqGroups(c *ui.Context, w *words, hit func(...string) bool) {
 					id.TextColor(theme.TextStrong)
 				}
 				ui.Text(c, r.Title).TextColor(theme.RowText(selected, theme.Text4)).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+				if r.Changed {
+					ui.Text(c, w.NewChanges).FontSize(theme.FSSmall).TextColor(theme.Ticket).SingleLine().Shrink(0).Tooltip(w.ChangedTip)
+				}
 				railCount(c, i18n.Thousands(r.Repos))
 			})
 		}
@@ -295,10 +298,13 @@ func (p *Page) textEntry(c *ui.Context, w *words) {
 }
 
 func (p *Page) archivedHead(c *ui.Context, w *words, folded bool) {
-	n := 0
+	n, changed := 0, 0
 	for _, r := range p.reqs {
 		if r.Stage == session.StageArchived {
 			n++
+			if r.Changed {
+				changed++
+			}
 		}
 	}
 	icon := theme.IconChevDown
@@ -314,6 +320,9 @@ func (p *Page) archivedHead(c *ui.Context, w *words, folded bool) {
 		ui.Text(c, name).FontSize(theme.FSSmall).TextColor(theme.Text4).SingleLine().Shrink(0)
 		ui.Icon(c, icon).FontSize(theme.IconS).TextColor(theme.Text4)
 		ui.Spacer(c)
+		if folded && changed > 0 {
+			ui.Text(c, fill(w.ChangedCount, "n", changed)).FontSize(theme.FSSmall).TextColor(theme.Ticket).SingleLine().Shrink(0).Tooltip(w.ChangedTip)
+		}
 		railCount(c, i18n.Thousands(n))
 	})
 }

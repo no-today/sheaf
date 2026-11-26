@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -570,6 +571,7 @@ func (s *Session) ApplyConfig(b []byte) error {
 		}
 		archived[id] = true
 	}
+	maps.DeleteFunc(cfg.ArchivedAt, func(id string, _ int64) bool { return !archived[id] })
 	cfg.Root = s.Root
 	if cfg.Bases == nil {
 		cfg.Bases = map[string]string{}

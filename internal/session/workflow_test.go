@@ -58,7 +58,7 @@ func TestWorkspaceMergeFlowAndArchive(t *testing.T) {
 			t.Errorf("repo %s stage=%s want=%s", row.Repo, row.Stage, want)
 		}
 	}
-	archived, progress := false, MergeStage(0)
+	archived, changed, progress := false, false, MergeStage(0)
 	check := func(want string) {
 		t.Helper()
 		reqs, err := sess.Requirements(ctx)
@@ -68,8 +68,8 @@ func TestWorkspaceMergeFlowAndArchive(t *testing.T) {
 		if !archived {
 			progress = want
 		}
-		if reqs[0].Archived != archived || reqs[0].Progress != progress {
-			t.Fatalf("archive state=%+v, want archived=%v progress=%s", reqs[0], archived, progress)
+		if reqs[0].Archived != archived || reqs[0].Changed != changed || reqs[0].Progress != progress {
+			t.Fatalf("archive state=%+v, want archived=%v changed=%v progress=%s", reqs[0], archived, changed, progress)
 		}
 	}
 	check(MergeStage(0))
@@ -112,12 +112,12 @@ func TestWorkspaceMergeFlowAndArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	sess.RefreshDirty(ctx, nil, true)
-	progress = StageDev
+	progress, changed = StageDev, true
 	check(StageArchived)
 	if err := sess.ArchiveRequirement("FLOW-1001", false); err != nil {
 		t.Fatal(err)
 	}
-	archived = false
+	archived, changed = false, false
 	check(StageDev)
 	if got := sess.Info().MergeFlow; len(got) != 3 || got[0].Branch != "stable" {
 		t.Fatalf("flow did not survive reopen: %+v", got)

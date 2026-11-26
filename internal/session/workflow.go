@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -137,9 +138,18 @@ func (s *Session) ArchiveRequirement(id string, archived bool) error {
 	if archived {
 		next = append(next, id)
 	}
-	s.cfg.Archived = next
+	previousAt := s.cfg.ArchivedAt
+	at := maps.Clone(previousAt)
+	delete(at, id)
+	if archived {
+		if at == nil {
+			at = map[string]int64{}
+		}
+		at[id] = s.opts.Now().Unix()
+	}
+	s.cfg.Archived, s.cfg.ArchivedAt = next, at
 	if err := s.saveConfig(); err != nil {
-		s.cfg.Archived = previous
+		s.cfg.Archived, s.cfg.ArchivedAt = previous, previousAt
 		return err
 	}
 	return nil
