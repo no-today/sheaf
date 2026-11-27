@@ -1,10 +1,14 @@
 package diffview
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"sheaf/internal/session"
 )
 
 func TestHeaderShowsOnlyUsefulNavigationAndCounts(t *testing.T) {
@@ -74,6 +78,54 @@ func TestHeaderShowsOnlyUsefulNavigationAndCounts(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestWindowFileToolAvailability(t *testing.T) {
+	parts := &Texts{Parts: []Part{{Patch: session.Patch{Hunks: []session.Hunk{
+		hunk("@@ -1 +1 @@", session.Line{Kind: "-", Text: "old"}, session.Line{Kind: "+", Text: "new"}),
+	}}}}}
+	for _, tc := range []struct {
+		name         string
+		texts        *Texts
+		load         Loader
+		find, expand bool
+	}{
+		{"loading", nil, func(ctx context.Context, _ File) (Texts, error) { <-ctx.Done(); return Texts{}, ctx.Err() }, false, false},
+		{"failed", nil, func(context.Context, File) (Texts, error) { return Texts{}, errors.New("read failed") }, false, false},
+		{"binary", &Texts{Binary: true}, nil, false, false},
+		{"patch only", parts, nil, false, false},
+		{"addition", &Texts{New: "added"}, nil, true, false},
+		{"deletion", &Texts{Old: "deleted"}, nil, true, false},
+		{"modified", &Texts{Old: "old", New: "new"}, nil, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New([]File{{Path: "a.txt", Texts: tc.texts}}, tc.load)
+			t.Cleanup(s.Close)
+			s.ToolsOutside = true
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Children(func() { Tools(c, s); View(c, s).Grow(1) })
+			}, 900, 400)
+			tt.Frame()
+			if tc.name == "failed" {
+				settle(t, tt, func() bool { return s.entries[0].err != nil })
+			}
+			for label, enabled := range map[string]bool{"Find ⌘F": tc.find, "Show whole file": tc.expand} {
+				b, ok := tt.Access(label)
+				if !ok || b.Disabled == enabled {
+					t.Errorf("%s: shown %v, disabled %v, want enabled %v", label, ok, b.Disabled, enabled)
+				}
+			}
+			if tc.name == "patch only" {
+				if err := tt.Click("New text"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Key(ui.Cmd, ui.KeyF)
+				if _, opened := tt.AccessByRole(ui.RoleTextField, "Find"); opened {
+					t.Fatal("editor opened find on a patch")
+				}
+			}
+		})
 	}
 }
 

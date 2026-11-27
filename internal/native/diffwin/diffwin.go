@@ -142,10 +142,11 @@ func (w *Window) View(c *ui.Context) {
 	w.diff.ToolsOutside = true // the title bar has them
 	w.diff.BeginFrame()
 	widgets.Shortcuts(c,
+		widgets.Shortcut{Mods: ui.Cmd, Key: ui.KeyF, Do: w.diff.Find},
 		widgets.Shortcut{Mods: ui.Alt, Key: ui.KeyUp, Do: w.diff.PrevFile},
 		widgets.Shortcut{Mods: ui.Alt, Key: ui.KeyDown, Do: w.diff.NextFile},
 	)
-	shell.WindowWith(c, w.titleBar, w.tools(), func(c *ui.Context) {
+	shell.WindowWith(c, w.titleBar, func(c *ui.Context) { diffview.Tools(c, w.diff) }, func(c *ui.Context) {
 		switch {
 		case w.err != "":
 			note(c, fmt.Sprintf(t.Reason, w.err), theme.ErrText)
@@ -220,14 +221,6 @@ func (w *Window) titleBar(c *ui.Context) {
 			ui.Text(c, sub).Font(theme.MonoFont).FontSize(theme.FSSmall).TextColor(theme.Text4).SingleLine().Shrink(2).MinWidth(0).Tooltip(sub)
 		}
 	})
-}
-
-// tools is the title bar's buttons: change and file navigation and the layout switch; nil until there is a diff.
-func (w *Window) tools() func(c *ui.Context) {
-	if !w.loaded || w.err != "" || len(w.p.files) == 0 {
-		return nil
-	}
-	return func(c *ui.Context) { diffview.Tools(c, w.diff) }
 }
 
 // heading is the title in two parts: what the source is, and the detail that tells it apart.

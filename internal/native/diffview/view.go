@@ -95,16 +95,35 @@ func header(c *ui.Context, s *State, th *Theme, w *words) {
 	})
 }
 
-// Tools is the header's navigation (change n of m, file i / n) and layout switch, for a host that places them itself
-// (ToolsOutside).
+// Tools draws file navigation, layout, find and whole-file controls in the diff window's title bar.
 func Tools(c *ui.Context, s *State) {
-	if s.cur < 0 {
-		return
-	}
 	if s.Theme == nil {
 		s.Theme = dockTheme()
 	}
-	ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() { tools(c, s, s.Theme, tr.Of(c), false) })
+	w := tr.Of(c)
+	ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
+		if s.cur >= 0 {
+			tools(c, s, s.Theme, w, false)
+		}
+		find, expand := s.fileTools()
+		if widgets.Disable(widgets.IconButton(c.Key("find"), theme.IconSearch, w.Find), !find).KeepFocus().Clicked() {
+			s.Find()
+			c.Invalidate()
+		}
+		label, icon := w.ShowWhole, theme.IconExpandAll
+		selected := expand && s.WholeFile()
+		if selected {
+			label, icon = w.CollapseUnchanged, theme.IconFoldAll
+		}
+		b := widgets.IconButton(c.Key("whole-file"), icon, label).KeepFocus().Role(ui.RoleToggleButton).Checked(selected)
+		if selected {
+			b.Background(theme.Selection).Border(1, theme.Accent)
+		}
+		if widgets.Disable(b, !expand).Clicked() {
+			s.SetWholeFile(!selected)
+			c.Invalidate()
+		}
+	})
 }
 
 // tools draws the header's controls; after says something stands before them, so the file navigation is ruled off.
@@ -216,7 +235,16 @@ func body(c *ui.Context, s *State, th *Theme, w *words) bool {
 		return false
 	}
 	d.Layout, d.Theme, d.Font, d.LineHeight = s.layout(), th.Editor, th.Font, th.LineHeight
+	e.finding = false
 	editor.DiffView(c, d).Grow(1).FillWidth().DrawOver(func(p *ui.Painter, r ui.Rect) { frameChange(p, r, d) })
+	if s.ToolsOutside && d.RenderFindBar != nil {
+		// Removing the temporary override preserves each separator's manually revealed lines.
+		expand := e.finding || s.wholeFile && !oneSided(d)
+		if d.ExpandUnchanged != expand {
+			d.ExpandUnchanged = expand
+			c.Invalidate()
+		}
+	}
 	// GoToHunk scrolls in the viewer's geometry, which exists once the viewer was built.
 	switch e.goTo {
 	case goFirst:

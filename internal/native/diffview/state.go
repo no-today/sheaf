@@ -60,7 +60,8 @@ type State struct {
 	// hadFocus: the keyboard was in Preview Diff in the last frame.
 	hadFocus bool
 	// viewed: View ran since BeginFrame.
-	viewed bool
+	viewed    bool
+	wholeFile bool
 
 	mu      sync.Mutex
 	gen     int // SetFiles bumps it, so loads of the previous list are dropped
@@ -84,6 +85,8 @@ type entry struct {
 	more    int      // Texts.More
 	titles  []string // of the parts
 	bins    []string // the titles of the binary parts
+	parts   bool     // only patch hunks are available
+	finding bool     // a find bar is being shown on this file
 	cancel  context.CancelFunc
 	diff    *editor.DiffState
 	goTo    target // the change to go to once the diff is built
@@ -227,6 +230,46 @@ func (s *State) Diff() *editor.DiffState {
 	return nil
 }
 
+// Find opens the active side's native find bar with its query field focused.
+func (s *State) Find() {
+	if find, _ := s.fileTools(); find {
+		e := s.entries[s.cur]
+		e.diff.RenderFindBar = e.findBar
+		e.diff.ExpandAll()
+		e.diff.Run(editor.Find)
+	}
+}
+
+func (s *State) fileTools() (find, expand bool) {
+	e := s.entries[s.cur]
+	if e == nil || e.diff == nil || e.parts {
+		return false, false
+	}
+	add, del := e.diff.Stats()
+	return add > 0 || del > 0, add > 0 && del > 0
+}
+
+// WholeFile is the window's choice across files, including files still loading.
+func (s *State) WholeFile() bool { return s.wholeFile }
+
+// SetWholeFile applies the window preference to files already loaded and to future loads.
+func (s *State) SetWholeFile(on bool) {
+	if _, expand := s.fileTools(); !expand || s.wholeFile == on {
+		return
+	}
+	s.wholeFile = on
+	for _, e := range s.entries {
+		if e.diff == nil || e.parts || oneSided(e.diff) {
+			continue
+		}
+		if on {
+			e.diff.ExpandAll()
+		} else {
+			e.diff.CollapseAll()
+		}
+	}
+}
+
 func (s *State) show(i int, at target) {
 	if i < 0 || i >= len(s.files) {
 		if len(s.files) == 0 {
@@ -322,8 +365,14 @@ func (s *State) apply(i int, e *entry, t Texts, err error) {
 		return
 	}
 	f := s.files[i]
+	bindings := navBindings()
+	if s.ToolsOutside {
+		// The window owns ⌘F, including when a patch-only editor has focus.
+		bindings = append(bindings, editor.Binding{Mods: ui.Cmd, Key: ui.KeyF, Command: editor.NoCommand})
+	}
 	if len(t.Parts) > 0 {
-		e.diff = &editor.DiffState{Bindings: navBindings()}
+		e.parts = true
+		e.diff = &editor.DiffState{Bindings: bindings}
 		var p editor.FilePatch
 		p, e.titles = patchOf(f.Path, t.Parts)
 		e.diff.SetPatch(p)
@@ -337,7 +386,10 @@ func (s *State) apply(i int, e *entry, t Texts, err error) {
 	old, nw := editor.NewBuffer(t.Old), editor.NewBuffer(t.New)
 	old.SetLanguage(editor.LanguageFor(oldPath))
 	nw.SetLanguage(editor.LanguageFor(f.Path))
-	e.diff = &editor.DiffState{Old: old, New: nw, Bindings: navBindings()}
+	e.diff = &editor.DiffState{Old: old, New: nw, Bindings: bindings}
+	if s.wholeFile && !oneSided(e.diff) {
+		e.diff.ExpandAll()
+	}
 }
 
 // navBindings take the plain arrows from the sides' editors: the diff is read only, so moving a caret line by line

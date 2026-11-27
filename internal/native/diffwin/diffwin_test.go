@@ -6,11 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"sheaf/internal/native/diffview"
 	"sheaf/internal/query"
@@ -241,6 +243,89 @@ func TestRequirementDiffWindowKeepsItsComparisonMode(t *testing.T) {
 				t.Errorf("window lost stage context: %q", plan.stage)
 			}
 		})
+	}
+}
+
+func TestWindowFindFromTreeAndActiveSide(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		side         editor.DiffSide
+		tree, button bool
+	}{
+		{"shortcut from tree", editor.DiffNew, true, false},
+		{"button from tree after reading old side", editor.DiffOld, true, true},
+		{"shortcut from old editor", editor.DiffOld, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tail := "\nmatch one\nmatch two\n"
+			files := []diffview.File{{Path: "a.txt", Texts: &diffview.Texts{Old: "before" + tail, New: "after" + tail}}, {Path: "b.txt", Texts: &diffview.Texts{New: "other"}}}
+			w := shotWindow(t, session.DiffSource{Kind: "wc"}, files, nil)
+			tt := ui.NewTester(w.View, 1200, 600)
+			tt.Frame()
+			if tc.side == editor.DiffOld {
+				if err := tt.Click("Old text"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.tree {
+				if err := tt.Click("a.txt"); err != nil {
+					t.Fatal(err)
+				}
+				if !tt.Focused("Changed files") {
+					t.Fatal("the file tree should have keyboard focus")
+				}
+			}
+			if tc.button {
+				if err := tt.Click("Find ⌘F"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				tt.Key(ui.Cmd, ui.KeyF)
+			}
+			tt.Type("match")
+			d := w.diff.Diff()
+			if d.ActiveSide() != tc.side || d.CursorPos().Line != 1 {
+				t.Fatalf("typed search: side %d, caret %v", d.ActiveSide(), d.CursorPos())
+			}
+			for _, step := range []struct {
+				mods ui.Modifiers
+				line int
+			}{{0, 2}, {ui.Shift, 1}} {
+				tt.Key(step.mods, ui.KeyEnter)
+				if d.CursorPos().Line != step.line {
+					t.Fatalf("after Return: caret %v, want line %d", d.CursorPos(), step.line)
+				}
+			}
+			tt.Key(0, ui.KeyEscape)
+			if _, ok := tt.AccessByRole(ui.RoleTextField, "Find"); ok {
+				t.Fatal("Escape left find open")
+			}
+		})
+	}
+}
+
+func TestWindowWholeFileFollowsSelection(t *testing.T) {
+	text := strings.Repeat("context\n", 16)
+	tx := &diffview.Texts{Old: text + "old\n", New: text + "new\n"}
+	files := []diffview.File{{Path: "a", Texts: tx}, {Path: "b", Texts: tx}, {Path: "c", Texts: tx}}
+	w := shotWindow(t, session.DiffSource{Kind: "wc"}, files, nil)
+	tt := ui.NewTester(w.View, 1200, 600)
+	tt.Frame()
+	for _, step := range []struct {
+		button   string
+		file     int
+		expanded bool
+	}{
+		{"Show whole file", 0, true}, {"Next file (→)", 1, true}, {"Next file (→)", 2, true},
+		{"Collapse unchanged lines", 2, false}, {"Previous file (←)", 1, false}, {"Previous file (←)", 0, false},
+	} {
+		if err := tt.Click(step.button); err != nil {
+			t.Fatal(err)
+		}
+		_, folded := tt.Find("13 unmodified lines")
+		if w.diff.Current() != step.file || w.diff.WholeFile() != step.expanded || folded == step.expanded {
+			t.Fatalf("after %s: file %d, whole %v, separator %v", step.button, w.diff.Current(), w.diff.WholeFile(), folded)
+		}
 	}
 }
 

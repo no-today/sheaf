@@ -8,6 +8,12 @@ import (
 	"sheaf/internal/native/widgets"
 )
 
+// mygo reports an open find bar by building it. Either side keeps the temporary expansion active.
+func (e *entry) findBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+	e.finding = true
+	editor.DefaultFindBar(c, bar, f)
+}
+
 func foldSeparator(c *ui.Context, sep ui.Element, s *editor.DiffSeparator) {
 	w := tr.Of(c)
 	label := w.Folded(s.Lines)
