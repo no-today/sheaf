@@ -98,6 +98,8 @@ func TestWindowFileToolAvailability(t *testing.T) {
 		{"addition", &Texts{New: "added"}, nil, false},
 		{"deletion", &Texts{Old: "deleted"}, nil, false},
 		{"modified", &Texts{Old: "old", New: "new"}, nil, true},
+		{"lines added", &Texts{Old: "a\nb\nc\nd\ne\nf\ng\nh\n", New: "a\nb\nc\nd\ne\nf\ng\nh\nnew\n"}, nil, true},
+		{"lines removed", &Texts{Old: "old\na\nb\nc\nd\ne\nf\ng\nh\n", New: "a\nb\nc\nd\ne\nf\ng\nh\n"}, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New([]File{{Path: "a.txt", Texts: tc.texts}}, tc.load)

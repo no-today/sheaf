@@ -229,6 +229,12 @@ func oneSided(d *editor.DiffState) bool {
 	return add == 0 || del == 0
 }
 
+// wholeAlready: a file added or deleted shows all its lines; a modified one with only additions or deletions still
+// folds the lines around them.
+func wholeAlready(d *editor.DiffState) bool {
+	return d.Old == nil || d.New == nil || d.Old.Len() == 0 || d.New.Len() == 0
+}
+
 // Diff is the diff viewer currently shown, nil while loading or showing a note or the latest file.
 func (s *State) Diff() *editor.DiffState {
 	if e := s.entries[s.cur]; e != nil && s.latestEditor() == nil {
@@ -252,7 +258,7 @@ func (s *State) canShowWholeFile() bool {
 	if e.parts {
 		return e.latest != nil
 	}
-	return e.diff != nil && !oneSided(e.diff)
+	return e.diff != nil && !wholeAlready(e.diff)
 }
 
 // WholeFile is the window's choice across files, including files still loading.
@@ -265,7 +271,7 @@ func (s *State) SetWholeFile(on bool) {
 	}
 	s.wholeFile = on
 	for _, e := range s.entries {
-		if e.diff == nil || e.parts || oneSided(e.diff) {
+		if e.diff == nil || e.parts || wholeAlready(e.diff) {
 			continue
 		}
 		if on {
@@ -402,7 +408,7 @@ func (s *State) apply(i int, e *entry, t Texts, err error) {
 	old.SetLanguage(editor.LanguageFor(oldPath))
 	nw.SetLanguage(editor.LanguageFor(f.Path))
 	e.diff = &editor.DiffState{Old: old, New: nw, Bindings: bindings}
-	if s.wholeFile && !oneSided(e.diff) {
+	if s.wholeFile && !wholeAlready(e.diff) {
 		e.diff.ExpandAll()
 	}
 }
