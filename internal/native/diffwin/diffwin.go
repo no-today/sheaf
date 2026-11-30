@@ -142,7 +142,6 @@ func (w *Window) View(c *ui.Context) {
 	w.diff.ToolsOutside = true // the title bar has them
 	w.diff.BeginFrame()
 	widgets.Shortcuts(c,
-		widgets.Shortcut{Mods: ui.Cmd, Key: ui.KeyF, Do: w.diff.Find},
 		widgets.Shortcut{Mods: ui.Alt, Key: ui.KeyUp, Do: w.diff.PrevFile},
 		widgets.Shortcut{Mods: ui.Alt, Key: ui.KeyDown, Do: w.diff.NextFile},
 	)

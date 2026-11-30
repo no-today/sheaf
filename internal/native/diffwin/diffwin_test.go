@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 
 	"sheaf/internal/native/diffview"
 	"sheaf/internal/query"
@@ -249,61 +248,25 @@ func TestRequirementDiffWindowKeepsItsComparisonMode(t *testing.T) {
 	}
 }
 
-func TestWindowFindFromTreeAndActiveSide(t *testing.T) {
-	for _, tc := range []struct {
-		name         string
-		side         editor.DiffSide
-		tree, button bool
-	}{
-		{"shortcut from tree", editor.DiffNew, true, false},
-		{"button from tree after reading old side", editor.DiffOld, true, true},
-		{"shortcut from old editor", editor.DiffOld, false, false},
+func TestWindowIgnoresFindShortcut(t *testing.T) {
+	files := []diffview.File{{Path: "a.txt", Texts: &diffview.Texts{Old: "before", New: "after"}}, {Path: "b.txt", Texts: &diffview.Texts{New: "other"}}}
+	w := shotWindow(t, session.DiffSource{Kind: "wc"}, files, nil)
+	tt := ui.NewTester(w.View, 1200, 600)
+	tt.Frame()
+	for _, tc := range []struct{ click, focus string }{
+		{"Old text", "Old text"}, {"New text", "New text"}, {"a.txt", "Changed files"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			tail := "\nmatch one\nmatch two\n"
-			files := []diffview.File{{Path: "a.txt", Texts: &diffview.Texts{Old: "before" + tail, New: "after" + tail}}, {Path: "b.txt", Texts: &diffview.Texts{New: "other"}}}
-			w := shotWindow(t, session.DiffSource{Kind: "wc"}, files, nil)
-			tt := ui.NewTester(w.View, 1200, 600)
-			tt.Frame()
-			if tc.side == editor.DiffOld {
-				if err := tt.Click("Old text"); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if tc.tree {
-				if err := tt.Click("a.txt"); err != nil {
-					t.Fatal(err)
-				}
-				if !tt.Focused("Changed files") {
-					t.Fatal("the file tree should have keyboard focus")
-				}
-			}
-			if tc.button {
-				if err := tt.Click("Find ⌘F"); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				tt.Key(ui.Cmd, ui.KeyF)
-			}
-			tt.Type("match")
-			d := w.diff.Diff()
-			if d.ActiveSide() != tc.side || d.CursorPos().Line != 1 {
-				t.Fatalf("typed search: side %d, caret %v", d.ActiveSide(), d.CursorPos())
-			}
-			for _, step := range []struct {
-				mods ui.Modifiers
-				line int
-			}{{0, 2}, {ui.Shift, 1}} {
-				tt.Key(step.mods, ui.KeyEnter)
-				if d.CursorPos().Line != step.line {
-					t.Fatalf("after Return: caret %v, want line %d", d.CursorPos(), step.line)
-				}
-			}
-			tt.Key(0, ui.KeyEscape)
-			if _, ok := tt.AccessByRole(ui.RoleTextField, "Find"); ok {
-				t.Fatal("Escape left find open")
-			}
-		})
+		if err := tt.Click(tc.click); err != nil {
+			t.Fatal(err)
+		}
+		if !tt.Focused(tc.focus) {
+			t.Fatalf("%s did not receive keyboard focus", tc.focus)
+		}
+		tt.Key(ui.Cmd, ui.KeyF)
+		tt.Frame()
+		if _, open := tt.Find("Next match"); open || !tt.Focused(tc.focus) {
+			t.Fatalf("⌘F in %s: find open %v, focus retained %v", tc.focus, open, tt.Focused(tc.focus))
+		}
 	}
 }
 
@@ -334,12 +297,6 @@ func TestWindowPerCommitFileTools(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tt.Key(ui.Cmd, ui.KeyF)
-	tt.Type("patch line")
-	if !tt.HasText("1 of 1") {
-		t.Fatalf("patch search: %q", tt.Texts())
-	}
-	tt.Key(0, ui.KeyEscape)
 	click(label)
 	for i, f := range files {
 		if i != 0 {
@@ -357,18 +314,6 @@ func TestWindowPerCommitFileTools(t *testing.T) {
 		}
 		if tt.HasText("File too large: only the first 2 MB are shown") != latest.Cut {
 			t.Fatalf("%s: cut notice %q", f.Path, tt.Texts())
-		}
-		if i < 2 {
-			if i == 0 {
-				click("Find ⌘F")
-			} else {
-				tt.Key(ui.Cmd, ui.KeyF)
-			}
-			tt.Type("outside the patch")
-			if !tt.HasText("1 of 1") {
-				t.Fatalf("%s: full text search: %q", f.Path, tt.Texts())
-			}
-			tt.Key(0, ui.KeyEscape)
 		}
 	}
 	w.diff.Select(0)

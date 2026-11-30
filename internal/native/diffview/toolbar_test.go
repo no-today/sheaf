@@ -86,18 +86,18 @@ func TestWindowFileToolAvailability(t *testing.T) {
 		hunk("@@ -1 +1 @@", session.Line{Kind: "-", Text: "old"}, session.Line{Kind: "+", Text: "new"}),
 	}}}}}
 	for _, tc := range []struct {
-		name         string
-		texts        *Texts
-		load         Loader
-		find, expand bool
+		name   string
+		texts  *Texts
+		load   Loader
+		expand bool
 	}{
-		{"loading", nil, func(ctx context.Context, _ File) (Texts, error) { <-ctx.Done(); return Texts{}, ctx.Err() }, false, false},
-		{"failed", nil, func(context.Context, File) (Texts, error) { return Texts{}, errors.New("read failed") }, false, false},
-		{"binary", &Texts{Binary: true}, nil, false, false},
-		{"patch only", parts, nil, true, false},
-		{"addition", &Texts{New: "added"}, nil, true, false},
-		{"deletion", &Texts{Old: "deleted"}, nil, true, false},
-		{"modified", &Texts{Old: "old", New: "new"}, nil, true, true},
+		{"loading", nil, func(ctx context.Context, _ File) (Texts, error) { <-ctx.Done(); return Texts{}, ctx.Err() }, false},
+		{"failed", nil, func(context.Context, File) (Texts, error) { return Texts{}, errors.New("read failed") }, false},
+		{"binary", &Texts{Binary: true}, nil, false},
+		{"patch only", parts, nil, false},
+		{"addition", &Texts{New: "added"}, nil, false},
+		{"deletion", &Texts{Old: "deleted"}, nil, false},
+		{"modified", &Texts{Old: "old", New: "new"}, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New([]File{{Path: "a.txt", Texts: tc.texts}}, tc.load)
@@ -114,20 +114,9 @@ func TestWindowFileToolAvailability(t *testing.T) {
 			if tc.name == "patch only" {
 				wholeLabel = "View file (after latest commit)"
 			}
-			for label, enabled := range map[string]bool{"Find ⌘F": tc.find, wholeLabel: tc.expand} {
-				b, ok := tt.Access(label)
-				if !ok || b.Disabled == enabled {
-					t.Errorf("%s: shown %v, disabled %v, want enabled %v", label, ok, b.Disabled, enabled)
-				}
-			}
-			if tc.name == "patch only" {
-				if err := tt.Click("Find ⌘F"); err != nil {
-					t.Fatal(err)
-				}
-				tt.Type("new")
-				if !tt.HasText("1 of 1") {
-					t.Fatalf("patch find: %q", tt.Texts())
-				}
+			b, ok := tt.Access(wholeLabel)
+			if !ok || b.Disabled == tc.expand {
+				t.Errorf("%s: shown %v, disabled %v, want enabled %v", wholeLabel, ok, b.Disabled, tc.expand)
 			}
 		})
 	}

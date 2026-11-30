@@ -94,7 +94,6 @@ type entry struct {
 	parts     bool     // only patch hunks are available
 	latest    *editor.State
 	latestCut bool
-	finding   bool // a find bar is being shown on this file
 	cancel    context.CancelFunc
 	diff      *editor.DiffState
 	goTo      target // the change to go to once the diff is built
@@ -245,35 +244,15 @@ func (s *State) latestEditor() *editor.State {
 	return nil
 }
 
-// Find opens the active editor's native find bar with its query field focused.
-func (s *State) Find() {
-	if latest := s.latestEditor(); latest != nil {
-		latest.Run(editor.Find)
-		return
-	}
-	if find, _ := s.fileTools(); find {
-		e := s.entries[s.cur]
-		if !e.parts {
-			e.diff.RenderFindBar = e.findBar
-			e.diff.ExpandAll()
-		}
-		e.diff.Run(editor.Find)
-	}
-}
-
-func (s *State) fileTools() (find, expand bool) {
+func (s *State) canShowWholeFile() bool {
 	e := s.entries[s.cur]
 	if e == nil {
-		return false, false
+		return false
 	}
 	if e.parts {
-		return s.latestEditor() != nil || e.diff != nil && len(e.diff.Hunks()) > 0, e.latest != nil
+		return e.latest != nil
 	}
-	if e.diff == nil {
-		return false, false
-	}
-	add, del := e.diff.Stats()
-	return add > 0 || del > 0, add > 0 && del > 0
+	return e.diff != nil && !oneSided(e.diff)
 }
 
 // WholeFile is the window's choice across files, including files still loading.
@@ -281,7 +260,7 @@ func (s *State) WholeFile() bool { return s.wholeFile }
 
 // SetWholeFile applies the window preference to files already loaded and to future loads.
 func (s *State) SetWholeFile(on bool) {
-	if _, expand := s.fileTools(); !expand || s.wholeFile == on {
+	if !s.canShowWholeFile() || s.wholeFile == on {
 		return
 	}
 	s.wholeFile = on
@@ -392,18 +371,14 @@ func (s *State) apply(i int, e *entry, t Texts, err error) {
 		return
 	}
 	f := s.files[i]
-	var findBinding []editor.Binding
-	if s.ToolsOutside {
-		// The window opens Find in whichever editor is visible, even when the tree has focus.
-		findBinding = []editor.Binding{{Mods: ui.Cmd, Key: ui.KeyF, Command: editor.NoCommand}}
-	}
-	bindings := append(navBindings(), findBinding...)
+	noFind := editor.Binding{Mods: ui.Cmd, Key: ui.KeyF, Command: editor.NoCommand}
+	bindings := append(navBindings(), noFind)
 	if t.Latest != nil {
 		e.parts = true
 		if !t.Latest.Deleted && !t.Latest.Binary {
 			buffer := editor.NewBuffer(t.Latest.Text)
 			buffer.SetLanguage(editor.LanguageFor(f.Path))
-			e.latest = &editor.State{Buffer: buffer, ReadOnly: true, Bindings: findBinding}
+			e.latest = &editor.State{Buffer: buffer, ReadOnly: true, Bindings: []editor.Binding{noFind}}
 			e.latestCut = t.Latest.Cut
 		}
 	}
@@ -435,7 +410,7 @@ func (s *State) apply(i int, e *entry, t Texts, err error) {
 // navBindings take the plain arrows from the sides' editors: the diff is read only, so moving a caret line by line
 // or letter by letter is of little use, while stepping through changes (Up/Down) and files (Left/Right) is the work
 // of a review, as in IDEA's diff. With modifiers the arrows still move and select (Shift+Up selects a line,
-// Alt/Cmd move by words and to the ends), and clicking, dragging, Cmd+A, Cmd+C and Cmd+F work as in any editor.
+// Alt/Cmd move by words and to the ends), and clicking, dragging, Cmd+A and Cmd+C work as in any editor.
 func navBindings() []editor.Binding {
 	return []editor.Binding{
 		{Key: ui.KeyUp, Command: editor.NoCommand},

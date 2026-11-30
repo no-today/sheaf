@@ -4,9 +4,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
-
 	"sheaf/internal/session"
 )
 
@@ -35,23 +32,6 @@ func TestTextsOfAggTitlesEveryCommit(t *testing.T) {
 		}
 		if !slices.Equal(titles, c.titles) || tx.More != c.more || tx.Binary != c.binary {
 			t.Errorf("%+v: titles %q more %d binary %v", c.ap, titles, tx.More, tx.Binary)
-		}
-	}
-}
-
-func TestSetPatchFindSearchesHunkText(t *testing.T) {
-	for _, layout := range []editor.DiffLayout{editor.DiffSplit, editor.DiffUnified} {
-		d := &editor.DiffState{Layout: layout}
-		d.SetPatch(editor.FilePatch{NewName: "f.go", Hunks: []editor.PatchHunk{
-			{OldStart: 80, NewStart: 80, OldLines: 2, NewLines: 2, Lines: []string{" same", "-old", "+needle"}},
-		}})
-		tt := ui.NewTester(func(c *ui.Context) { editor.DiffView(c, d).Fill() }, 900, 400)
-		tt.Frame()
-		d.Run(editor.Find)
-		tt.Frame()
-		tt.Type("needle")
-		if d.CursorPos().Line != 1 || !tt.HasText("1 of 1") {
-			t.Fatalf("layout %v: cursor %+v, texts %q", layout, d.CursorPos(), tt.Texts())
 		}
 	}
 }

@@ -95,7 +95,7 @@ func header(c *ui.Context, s *State, th *Theme, w *words) {
 	})
 }
 
-// Tools draws file navigation, layout, find and whole-file controls in the diff window's title bar.
+// Tools draws file navigation, layout and whole-file controls in the diff window's title bar.
 func Tools(c *ui.Context, s *State) {
 	if s.Theme == nil {
 		s.Theme = dockTheme()
@@ -105,11 +105,7 @@ func Tools(c *ui.Context, s *State) {
 		if s.cur >= 0 {
 			tools(c, s, s.Theme, w, false)
 		}
-		find, expand := s.fileTools()
-		if widgets.Disable(widgets.IconButton(c.Key("find"), theme.IconSearch, w.Find), !find).KeepFocus().Clicked() {
-			s.Find()
-			c.Invalidate()
-		}
+		expand := s.canShowWholeFile()
 		label, icon := w.ShowWhole, theme.IconExpandAll
 		selected := expand && s.WholeFile()
 		if selected {
@@ -247,16 +243,7 @@ func body(c *ui.Context, s *State, th *Theme, w *words) bool {
 		return false
 	}
 	d.Layout, d.Theme, d.Font, d.LineHeight = s.layout(), th.Editor, th.Font, th.LineHeight
-	e.finding = false
 	editor.DiffView(c, d).Grow(1).FillWidth().DrawOver(func(p *ui.Painter, r ui.Rect) { frameChange(p, r, d) })
-	if s.ToolsOutside && d.RenderFindBar != nil {
-		// Removing the temporary override preserves each separator's manually revealed lines.
-		expand := e.finding || s.wholeFile && !oneSided(d)
-		if d.ExpandUnchanged != expand {
-			d.ExpandUnchanged = expand
-			c.Invalidate()
-		}
-	}
 	// GoToHunk scrolls in the viewer's geometry, which exists once the viewer was built.
 	switch e.goTo {
 	case goFirst:

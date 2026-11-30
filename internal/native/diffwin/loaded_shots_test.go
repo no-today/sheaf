@@ -121,12 +121,9 @@ func (o Options) RetryDelay() time.Duration {
 					hr := &viewtest.Harness{T: t, H: h, TT: tt}
 					suffix := "-" + mode.name + "-" + locale
 					if name == "agg-branch" {
-						up, find, whole := "Expand up", "Find ⌘F", "Show whole file"
+						up, whole := "Expand up", "Show whole file"
 						if locale == "zh-Hans" {
-							up, find, whole = "向上展开", "查找 ⌘F", "显示完整文件"
-						}
-						if b, ok := tt.Access(find); !ok || b.Disabled {
-							t.Fatalf("branch find unavailable: %+v", b)
+							up, whole = "向上展开", "显示完整文件"
 						}
 						if err := tt.Click(up); err != nil {
 							t.Fatal(err)
@@ -161,13 +158,6 @@ func (o Options) RetryDelay() time.Duration {
 						hr.Shot("diffwin-loaded-" + name + suffix)
 						continue
 					}
-					tt.Key(ui.Cmd, ui.KeyF)
-					tt.Type("type Options")
-					if line := w.diff.Diff().CursorPos().Line; line != 4 {
-						t.Fatalf("find did not select the folded type declaration: line %d", line)
-					}
-					hr.Shot("diffwin-loaded-find" + suffix)
-					tt.Key(0, ui.KeyEscape)
 					w.diff.SetWholeFile(true)
 					tt.Frame()
 					if !w.diff.Diff().ExpandUnchanged {
