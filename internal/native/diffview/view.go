@@ -113,7 +113,10 @@ func Tools(c *ui.Context, s *State) {
 		label, icon := w.ShowWhole, theme.IconExpandAll
 		selected := expand && s.WholeFile()
 		if selected {
-			label, icon = w.CollapseUnchanged, theme.IconFoldAll
+			label, icon = w.CollapseUnchanged, theme.IconFoldVertical
+		}
+		if e := s.entries[s.cur]; e != nil && e.parts {
+			label = w.ViewLatest
 		}
 		b := widgets.IconButton(c.Key("whole-file"), icon, label).KeepFocus().Role(ui.RoleToggleButton).Checked(selected)
 		if selected {
@@ -205,6 +208,7 @@ func body(c *ui.Context, s *State, th *Theme, w *words) bool {
 		return false
 	}
 	e := s.entries[s.cur]
+	latest := s.latestEditor()
 	switch {
 	case e == nil || !e.ready:
 		note(w.Loading, th.TextMuted)
@@ -212,6 +216,14 @@ func body(c *ui.Context, s *State, th *Theme, w *words) bool {
 	case e.err != nil:
 		note(w.Failed(e.err), th.Deleted)
 		return false
+	case latest != nil:
+		if e.latestCut {
+			ui.Text(c, w.Cut).TextColor(th.TextMuted).FontSize(theme.FSSmall).Padding(4, 12)
+		}
+		latest.Font, latest.LineHeight, latest.Theme = th.Font, th.LineHeight, th.Editor
+		latest.Label = s.files[s.cur].Path
+		editor.View(c.Key("latest"), latest).Grow(1).FillWidth()
+		return true
 	case e.binary:
 		note(w.Binary, th.TextMuted)
 		return false

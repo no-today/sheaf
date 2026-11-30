@@ -659,7 +659,12 @@ func (s *Stream) apply(key string, it *streamItem, t Texts, err error) {
 		Layout: editor.DiffUnified, FitContent: true, LineSelection: true, NoScrollbars: true,
 		Inline: editor.DiffInlineNone, Indicators: editor.DiffClassic,
 		Font: s.theme.Font, LineHeight: s.theme.LineHeight, Theme: s.theme.Editor,
-		Bindings: navBindings(),
+		Bindings: append(navBindings(),
+			editor.Binding{Mods: ui.Cmd, Key: ui.KeyF, Command: editor.NoCommand},
+			editor.Binding{Mods: ui.Cmd | ui.Alt, Key: ui.KeyF, Command: editor.NoCommand},
+			editor.Binding{Mods: ui.Cmd | ui.Shift, Key: ui.KeyH, Command: editor.NoCommand},
+			editor.Binding{Mods: ui.Cmd | ui.Alt, Key: ui.KeyL, Command: editor.NoCommand},
+		),
 	}
 	if len(t.Parts) > 0 {
 		var p editor.FilePatch

@@ -94,7 +94,7 @@ func TestWindowFileToolAvailability(t *testing.T) {
 		{"loading", nil, func(ctx context.Context, _ File) (Texts, error) { <-ctx.Done(); return Texts{}, ctx.Err() }, false, false},
 		{"failed", nil, func(context.Context, File) (Texts, error) { return Texts{}, errors.New("read failed") }, false, false},
 		{"binary", &Texts{Binary: true}, nil, false, false},
-		{"patch only", parts, nil, false, false},
+		{"patch only", parts, nil, true, false},
 		{"addition", &Texts{New: "added"}, nil, true, false},
 		{"deletion", &Texts{Old: "deleted"}, nil, true, false},
 		{"modified", &Texts{Old: "old", New: "new"}, nil, true, true},
@@ -110,19 +110,23 @@ func TestWindowFileToolAvailability(t *testing.T) {
 			if tc.name == "failed" {
 				settle(t, tt, func() bool { return s.entries[0].err != nil })
 			}
-			for label, enabled := range map[string]bool{"Find ⌘F": tc.find, "Show whole file": tc.expand} {
+			wholeLabel := "Show whole file"
+			if tc.name == "patch only" {
+				wholeLabel = "View file (after latest commit)"
+			}
+			for label, enabled := range map[string]bool{"Find ⌘F": tc.find, wholeLabel: tc.expand} {
 				b, ok := tt.Access(label)
 				if !ok || b.Disabled == enabled {
 					t.Errorf("%s: shown %v, disabled %v, want enabled %v", label, ok, b.Disabled, enabled)
 				}
 			}
 			if tc.name == "patch only" {
-				if err := tt.Click("New text"); err != nil {
+				if err := tt.Click("Find ⌘F"); err != nil {
 					t.Fatal(err)
 				}
-				tt.Key(ui.Cmd, ui.KeyF)
-				if _, opened := tt.AccessByRole(ui.RoleTextField, "Find"); opened {
-					t.Fatal("editor opened find on a patch")
+				tt.Type("new")
+				if !tt.HasText("1 of 1") {
+					t.Fatalf("patch find: %q", tt.Texts())
 				}
 			}
 		})

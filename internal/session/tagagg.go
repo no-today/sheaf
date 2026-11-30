@@ -689,13 +689,9 @@ func (s *Session) TagAggPatch(ctx context.Context, in TagAggInput, row, path, ol
 	ctx = gitview.IgnoreSpace(ctx, ignoreSpace)
 	ctx, done := s.latest.start(ctx, "aggPatch")
 	defer done()
-	p, err := s.diffPlan(ctx, in)
+	a, err := s.diffRow(ctx, in, row)
 	if err != nil {
 		return AggPatch{}, err
-	}
-	a, ok := p.row(row)
-	if !ok {
-		return AggPatch{}, fmt.Errorf("tag %s has no row %q", p.tag.Name, row)
 	}
 	if worktree || a.mode == DiffWorktree {
 		return s.worktreeDiffPatch(ctx, &a, path, oldPath, untracked)
@@ -725,29 +721,17 @@ func (s *Session) TagAggPatch(ctx context.Context, in TagAggInput, row, path, ol
 		}
 		return out, nil
 	}
-	ix := p.eng.Index()
 	out := AggPatch{Mode: "commits", Parts: []AggPart{}}
 	for k := len(a.commits) - 1; k >= 0; k-- {
 		c := a.commits[k]
-		_, resolved := a.hands[c]
-		if !resolved && len(a.r.Parents(c)) > 1 {
+		if !a.changedPath(c, path) {
 			continue
-		}
-		if resolved {
-			if !slices.Contains(a.hands[c], path) {
-				continue
-			}
-		} else {
-			files, _ := a.r.Files(c)
-			if !slices.ContainsFunc(files, func(f uint32) bool { return ix.Paths[f] == path }) {
-				continue
-			}
 		}
 		if len(out.Parts) == maxAggParts {
 			out.More++
 			continue
 		}
-		if resolved {
+		if _, resolved := a.hands[c]; resolved {
 			part, err := a.resolvedPart(ctx, c, path)
 			if err != nil {
 				return AggPatch{}, err
@@ -762,6 +746,29 @@ func (s *Session) TagAggPatch(ctx context.Context, in TagAggInput, row, path, ol
 		out.Parts = append(out.Parts, AggPart{Hash: a.r.Oid(c).String(), Subject: a.r.Subject[c], Patch: patchOf(gp, path)})
 	}
 	return out, nil
+}
+
+func (s *Session) diffRow(ctx context.Context, in TagAggInput, row string) (aggRepo, error) {
+	p, err := s.diffPlan(ctx, in)
+	if err != nil {
+		return aggRepo{}, err
+	}
+	a, ok := p.row(row)
+	if !ok {
+		return aggRepo{}, fmt.Errorf("tag %s has no row %q", p.tag.Name, row)
+	}
+	return a, nil
+}
+
+func (a *aggRepo) changedPath(c int32, path string) bool {
+	if paths, resolved := a.hands[c]; resolved {
+		return slices.Contains(paths, path)
+	}
+	if len(a.r.Parents(c)) > 1 {
+		return false
+	}
+	files, _ := a.r.Files(c)
+	return slices.ContainsFunc(files, func(f uint32) bool { return a.paths[f] == path })
 }
 
 // handsOf is the edited merges among commits (newest first) that changed path, oldest first.

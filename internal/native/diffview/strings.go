@@ -9,6 +9,7 @@ import (
 
 // words is what Preview Diff says.
 type words struct {
+	ViewLatest                         string
 	Find, ShowWhole, CollapseUnchanged string
 
 	Split, Unified, Layout string
@@ -36,7 +37,8 @@ type words struct {
 }
 
 var tr = i18n.New(words{
-	Find: "查找 ⌘F", ShowWhole: "显示完整文件", CollapseUnchanged: "折叠未改动行",
+	ViewLatest: "查看原文（最新提交后）",
+	Find:       "查找 ⌘F", ShowWhole: "显示完整文件", CollapseUnchanged: "折叠未改动行",
 	Split: "并排", Unified: "单列", Layout: "布局",
 	PrevFile: "上一个文件 (←)", NextFile: "下一个文件 (→)",
 	PrevChange: "上一处改动", NextChange: "下一处改动",
@@ -60,7 +62,8 @@ var tr = i18n.New(words{
 	Modified: "修改", Added: "新增", Deleted: "删除", Renamed: "重命名",
 	NFiles: func(n int) string { return fmt.Sprintf("%d 个文件", n) },
 }, words{
-	Find: "Find ⌘F", ShowWhole: "Show whole file", CollapseUnchanged: "Collapse unchanged lines",
+	ViewLatest: "View file (after latest commit)",
+	Find:       "Find ⌘F", ShowWhole: "Show whole file", CollapseUnchanged: "Collapse unchanged lines",
 	Split: "Split", Unified: "Unified", Layout: "Layout",
 	PrevFile: "Previous file (←)", NextFile: "Next file (→)",
 	PrevChange: "Previous change", NextChange: "Next change",

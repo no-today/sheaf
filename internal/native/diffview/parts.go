@@ -36,6 +36,28 @@ func AggLoader(s *session.Session, in session.TagAggInput) Loader {
 	}
 }
 
+// AggTextsLoader reads complete ranges for an independent window. A per-commit diff keeps its patches alongside the latest file.
+func AggTextsLoader(s *session.Session, in session.TagAggInput) Loader {
+	patches := AggLoader(s, in)
+	return func(ctx context.Context, f File) (Texts, error) {
+		af := f.Source.(session.AggFile)
+		t, err := s.TagAggTexts(ctx, in, af.Key, af.Path, f.OldPath, af.Untracked, af.Worktree)
+		if err != nil {
+			return Texts{}, err
+		}
+		if t.Whole {
+			old, nw := t.Texts.Old, t.Texts.New
+			return Texts{Old: joinLines(old.Lines), New: joinLines(nw.Lines), Binary: old.Binary || nw.Binary, Cut: old.Cut || nw.Cut}, nil
+		}
+		tx, err := patches(ctx, f)
+		if err != nil {
+			return Texts{}, err
+		}
+		tx.Latest = &LatestFile{Text: joinLines(t.Latest.Lines), Binary: t.Latest.Binary, Cut: t.Latest.Cut, Deleted: t.Deleted}
+		return tx, nil
+	}
+}
+
 // TextsOfAgg is a merged diff as parts: titled "hash  subject" in commits mode (and a range diff's merge commit parts), More the commits not shown. Binary when
 // every part is: a binary file changed by several commits too.
 func TextsOfAgg(ap session.AggPatch) Texts {

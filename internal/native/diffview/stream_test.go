@@ -83,6 +83,36 @@ func until(t *testing.T, tt *ui.Tester, what string, ok func() bool) {
 	t.Fatalf("timed out waiting for %s; texts %q", what, tt.Texts())
 }
 
+func TestStreamFindShortcut(t *testing.T) {
+	s := NewStream()
+	tt, _ := streamTester(t, s, streamOf(1, nil), nil)
+	tt.SetLocale("en-US")
+	until(t, tt, "file editor", func() bool { return s.Loaded() == 1 })
+	if err := tt.Click("Changes in f00.go"); err != nil {
+		t.Fatal(err)
+	}
+	focused := false
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleTextField && node.Focused {
+			focused = true
+		}
+	}
+	if !focused {
+		t.Fatal("stream editor did not receive keyboard focus")
+	}
+	for _, key := range []struct {
+		mods ui.Modifiers
+		key  ui.Key
+	}{
+		{ui.Cmd, ui.KeyF}, {ui.Cmd | ui.Shift, ui.KeyF}, {ui.Cmd | ui.Alt, ui.KeyF}, {ui.Cmd | ui.Shift, ui.KeyH}, {ui.Cmd | ui.Alt, ui.KeyL},
+	} {
+		tt.Key(key.mods, key.key)
+		if tt.HasText("Find") || tt.HasText("Replace") {
+			t.Fatalf("stream opened find: %q", tt.Texts())
+		}
+	}
+}
+
 // The stream reads only the files in view, at most MaxLoads at once, and holds at most Keep diffs as it scrolls.
 func TestStreamReadsWhatIsInView(t *testing.T) {
 	s := NewStream()

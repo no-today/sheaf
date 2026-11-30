@@ -116,11 +116,8 @@ func TestPlanOfAFilterStepsThroughItsFilesWithTheMergedDiff(t *testing.T) {
 	if len(p.files) != 2 || p.files[p.current].Path != "new.txt" {
 		t.Fatalf("plan %+v", p)
 	}
-	// The branch diff is one patch, without a title.
-	if tx, err := p.load(ctx, p.files[p.current]); err != nil || len(tx.Parts) != 1 || tx.Parts[0].Title != "" || len(tx.Parts[0].Patch.Hunks) != 1 {
+	if tx, err := p.load(ctx, p.files[p.current]); err != nil || tx.Parts != nil || tx.Old != "" || tx.New != "n\n" {
 		t.Errorf("new.txt: %+v, %v", tx, err)
-	} else if ls := tx.Parts[0].Patch.Hunks[0].Lines; len(ls) != 1 || ls[0].Kind != "+" || ls[0].Text != "n" {
-		t.Errorf("new.txt lines %+v", ls)
 	}
 	// Every row's files: the tree heads them with their row.
 	all, err := planOf(ctx, s, session.DiffSource{Kind: "agg", Repo: "r", Row: "r", Agg: agg, Path: "new.txt", All: true})
@@ -169,7 +166,7 @@ func TestPlanOfAFilterShowsEveryCommitWithoutABranchDiff(t *testing.T) {
 		t.Fatalf("plan %+v", p)
 	}
 	tx, err := p.load(ctx, p.files[0])
-	if err != nil || len(tx.Parts) != 2 {
+	if err != nil || len(tx.Parts) != 2 || tx.Latest == nil || tx.Latest.Text != "a\nb\nc\n" {
 		t.Fatalf("a.txt: %+v, %v", tx, err)
 	}
 	for i, want := range []string{"YT9 first", "YT9 second"} {
@@ -227,6 +224,12 @@ func TestRequirementDiffWindowKeepsItsComparisonMode(t *testing.T) {
 				t.Fatal(err)
 			}
 			var added []string
+			if texts.Parts == nil {
+				if texts.Old == "" || !strings.HasPrefix(texts.New, texts.Old) {
+					t.Fatalf("unexpected sides: %+v", texts)
+				}
+				added = strings.Fields(strings.TrimPrefix(texts.New, texts.Old))
+			}
 			for _, part := range texts.Parts {
 				for _, hunk := range part.Patch.Hunks {
 					for _, line := range hunk.Lines {
@@ -301,6 +304,78 @@ func TestWindowFindFromTreeAndActiveSide(t *testing.T) {
 				t.Fatal("Escape left find open")
 			}
 		})
+	}
+}
+
+func TestWindowPerCommitFileTools(t *testing.T) {
+	const label = "View file (after latest commit)"
+	patch := diffview.Part{Title: "123abcd  change", Patch: session.Patch{Hunks: []session.Hunk{{
+		Header: "@@ -45 +45 @@", Lines: []session.Line{{Kind: "-", Text: "old"}, {Kind: "+", Text: "patch line"}},
+	}}}}
+	var files []diffview.File
+	for _, f := range []struct {
+		path   string
+		latest diffview.LatestFile
+	}{
+		{"a.go", diffview.LatestFile{Text: "package a\n// outside the patch\n"}},
+		{"b.go", diffview.LatestFile{Text: "package b\n// outside the patch\n", Cut: true}},
+		{"empty.go", diffview.LatestFile{}},
+		{"deleted.go", diffview.LatestFile{Deleted: true}},
+		{"binary.go", diffview.LatestFile{Binary: true}},
+	} {
+		files = append(files, diffview.File{Path: f.path, Texts: &diffview.Texts{Parts: []diffview.Part{patch}, Latest: &f.latest}})
+	}
+	w := shotWindow(t, session.DiffSource{Kind: "agg"}, files, nil)
+	tt := ui.NewTester(w.View, 1100, 600)
+	tt.Frame()
+	click := func(name string) {
+		t.Helper()
+		if err := tt.Click(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Type("patch line")
+	if !tt.HasText("1 of 1") {
+		t.Fatalf("patch search: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	click(label)
+	for i, f := range files {
+		if i != 0 {
+			tt.Key(ui.Alt, ui.KeyDown)
+		}
+		button, ok := tt.AccessByRole(ui.RoleToggleButton, label)
+		latest := f.Texts.Latest
+		available := !latest.Deleted && !latest.Binary
+		if !ok || button.Disabled == available || button.Checked != available || !w.diff.WholeFile() {
+			t.Fatalf("%s: toggle %+v, whole %v", f.Path, button, w.diff.WholeFile())
+		}
+		text, shown := tt.AccessByRole(ui.RoleTextField, f.Path)
+		if shown != available || shown && (!text.ReadOnly || text.Value != latest.Text) {
+			t.Fatalf("%s: latest editor %+v", f.Path, text)
+		}
+		if tt.HasText("File too large: only the first 2 MB are shown") != latest.Cut {
+			t.Fatalf("%s: cut notice %q", f.Path, tt.Texts())
+		}
+		if i < 2 {
+			if i == 0 {
+				click("Find ⌘F")
+			} else {
+				tt.Key(ui.Cmd, ui.KeyF)
+			}
+			tt.Type("outside the patch")
+			if !tt.HasText("1 of 1") {
+				t.Fatalf("%s: full text search: %q", f.Path, tt.Texts())
+			}
+			tt.Key(0, ui.KeyEscape)
+		}
+	}
+	w.diff.Select(0)
+	tt.Frame()
+	click(label)
+	if w.diff.WholeFile() || !tt.HasText(patch.Title) {
+		t.Fatalf("patch not restored: %q", tt.Texts())
 	}
 }
 

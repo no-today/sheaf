@@ -66,8 +66,7 @@ func planOf(ctx context.Context, s *session.Session, src session.DiffSource) (pl
 }
 
 // aggPlan steps through the files of the filter that src names (its row's, or every row's with All, under Dir, only the
-// uncommitted ones with Only), the way the web does. The session gives the merged diff as hunks, shown as they are; a
-// repo without a branch diff has one part per commit, all shown, oldest first, each under its commit.
+// uncommitted ones with Only). A repo without a branch diff has one part per commit, oldest first.
 func aggPlan(ctx context.Context, s *session.Session, src session.DiffSource) (plan, error) {
 	if src.Agg == nil {
 		return plan{}, fmt.Errorf("%w %q: no filter", errUnsupported, src.Kind)
@@ -110,7 +109,7 @@ func aggPlan(ctx context.Context, s *session.Session, src session.DiffSource) (p
 	p.current = indexOf(p.files, func(f diffview.File) bool {
 		return f.Path == src.Path && f.Source.(session.AggFile).Key == row
 	})
-	p.load = diffview.AggLoader(s, in)
+	p.load = diffview.AggTextsLoader(s, in)
 	return p, nil
 }
 

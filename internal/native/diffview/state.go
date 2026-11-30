@@ -33,6 +33,12 @@ type Texts struct {
 	More  int
 	// Resolved: a part is a merge edited while merging, on top of a range diff.
 	Resolved bool
+	Latest   *LatestFile // file after the latest matching commit, when the window has per-commit patches
+}
+
+type LatestFile struct {
+	Text                 string
+	Binary, Cut, Deleted bool
 }
 
 // Loader reads the texts of a file. It runs on its own goroutine; ctx is cancelled when the list is replaced.
@@ -77,19 +83,21 @@ const (
 )
 
 type entry struct {
-	started bool
-	ready   bool
-	err     error
-	binary  bool
-	cut     bool
-	more    int      // Texts.More
-	titles  []string // of the parts
-	bins    []string // the titles of the binary parts
-	parts   bool     // only patch hunks are available
-	finding bool     // a find bar is being shown on this file
-	cancel  context.CancelFunc
-	diff    *editor.DiffState
-	goTo    target // the change to go to once the diff is built
+	started   bool
+	ready     bool
+	err       error
+	binary    bool
+	cut       bool
+	more      int      // Texts.More
+	titles    []string // of the parts
+	bins      []string // the titles of the binary parts
+	parts     bool     // only patch hunks are available
+	latest    *editor.State
+	latestCut bool
+	finding   bool // a find bar is being shown on this file
+	cancel    context.CancelFunc
+	diff      *editor.DiffState
+	goTo      target // the change to go to once the diff is built
 	// picked is the layout chosen while this one-sided file was shown in one column on its own; it lasts while the entry
 	// does, and State.Layout stays as it was.
 	picked *editor.DiffLayout
@@ -162,10 +170,10 @@ func (s *State) NextChange() {
 	if e == nil || !e.ready {
 		return
 	}
-	if e.diff != nil {
-		i, _ := e.diff.CurrentHunk()
-		if i+1 < len(e.diff.Hunks()) {
-			e.diff.GoToHunk(i + 1)
+	if d := s.Diff(); d != nil {
+		i, _ := d.CurrentHunk()
+		if i+1 < len(d.Hunks()) {
+			d.GoToHunk(i + 1)
 			return
 		}
 	}
@@ -178,13 +186,13 @@ func (s *State) PrevChange() {
 	if e == nil || !e.ready {
 		return
 	}
-	if e.diff != nil {
-		i, inside := e.diff.CurrentHunk()
+	if d := s.Diff(); d != nil {
+		i, inside := d.CurrentHunk()
 		if inside { // in a change: the one before it; below one: that one
 			i--
 		}
 		if i >= 0 {
-			e.diff.GoToHunk(i)
+			d.GoToHunk(i)
 			return
 		}
 	}
@@ -222,27 +230,46 @@ func oneSided(d *editor.DiffState) bool {
 	return add == 0 || del == 0
 }
 
-// Diff is the viewer's state of the file shown, nil while it loads or when it has no text diff (binary, failed).
+// Diff is the diff viewer currently shown, nil while loading or showing a note or the latest file.
 func (s *State) Diff() *editor.DiffState {
-	if e := s.entries[s.cur]; e != nil {
+	if e := s.entries[s.cur]; e != nil && s.latestEditor() == nil {
 		return e.diff
 	}
 	return nil
 }
 
-// Find opens the active side's native find bar with its query field focused.
+func (s *State) latestEditor() *editor.State {
+	if e := s.entries[s.cur]; s.wholeFile && e != nil {
+		return e.latest
+	}
+	return nil
+}
+
+// Find opens the active editor's native find bar with its query field focused.
 func (s *State) Find() {
+	if latest := s.latestEditor(); latest != nil {
+		latest.Run(editor.Find)
+		return
+	}
 	if find, _ := s.fileTools(); find {
 		e := s.entries[s.cur]
-		e.diff.RenderFindBar = e.findBar
-		e.diff.ExpandAll()
+		if !e.parts {
+			e.diff.RenderFindBar = e.findBar
+			e.diff.ExpandAll()
+		}
 		e.diff.Run(editor.Find)
 	}
 }
 
 func (s *State) fileTools() (find, expand bool) {
 	e := s.entries[s.cur]
-	if e == nil || e.diff == nil || e.parts {
+	if e == nil {
+		return false, false
+	}
+	if e.parts {
+		return s.latestEditor() != nil || e.diff != nil && len(e.diff.Hunks()) > 0, e.latest != nil
+	}
+	if e.diff == nil {
 		return false, false
 	}
 	add, del := e.diff.Stats()
@@ -361,16 +388,29 @@ func (s *State) settle() {
 
 func (s *State) apply(i int, e *entry, t Texts, err error) {
 	e.ready, e.err, e.binary, e.cut, e.more = true, err, t.Binary, t.Cut, t.More
-	if err != nil || t.Binary {
+	if err != nil {
 		return
 	}
 	f := s.files[i]
-	bindings := navBindings()
+	var findBinding []editor.Binding
 	if s.ToolsOutside {
-		// The window owns ⌘F, including when a patch-only editor has focus.
-		bindings = append(bindings, editor.Binding{Mods: ui.Cmd, Key: ui.KeyF, Command: editor.NoCommand})
+		// The window opens Find in whichever editor is visible, even when the tree has focus.
+		findBinding = []editor.Binding{{Mods: ui.Cmd, Key: ui.KeyF, Command: editor.NoCommand}}
 	}
-	if len(t.Parts) > 0 {
+	bindings := append(navBindings(), findBinding...)
+	if t.Latest != nil {
+		e.parts = true
+		if !t.Latest.Deleted && !t.Latest.Binary {
+			buffer := editor.NewBuffer(t.Latest.Text)
+			buffer.SetLanguage(editor.LanguageFor(f.Path))
+			e.latest = &editor.State{Buffer: buffer, ReadOnly: true, Bindings: findBinding}
+			e.latestCut = t.Latest.Cut
+		}
+	}
+	if t.Binary {
+		return
+	}
+	if e.parts || len(t.Parts) > 0 {
 		e.parts = true
 		e.diff = &editor.DiffState{Bindings: bindings}
 		var p editor.FilePatch
