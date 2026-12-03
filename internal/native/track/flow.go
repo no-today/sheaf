@@ -28,6 +28,8 @@ const (
 	outlineMax   = 480
 	// outlineFrom is the narrowest window that keeps the outline beside the stream.
 	outlineFrom = 1280
+	// outlineIndent is where the outline's uncommitted files and their heading start, one step in from their repo's.
+	outlineIndent = 28
 	// statsParallel bounds the line count reads of the rows.
 	statsParallel = 4
 )
@@ -564,22 +566,27 @@ func streamOutline(c *ui.Context, stream *diffview.Stream, state *ui.ListState, 
 	}
 	ui.List(c.Key("outline"), state, len(rows), func(i int) {
 		e := rows[i]
+		// The uncommitted files belong to their repo: their heading and rows sit one step in, under the repo's.
 		if e.file < 0 {
-			color := theme.Text4
 			if strings.HasSuffix(e.repo, worktreeGroupSuffix) {
-				color = theme.Ticket
+				ui.Text(c, label(e.repo)).FontSize(theme.FSSmall).TextColor(theme.Ticket).SingleLine().Padding(6, 16, 1, outlineIndent)
+				return
 			}
-			ui.Text(c, label(e.repo)).FontSize(theme.FSGroup).FontWeight(600).TextColor(color).SingleLine().Padding(10, 16, 2, 16)
+			ui.Text(c, label(e.repo)).FontSize(theme.FSGroup).FontWeight(600).TextColor(theme.Text4).SingleLine().Padding(10, 16, 2, 16)
 			return
 		}
 		f := files[e.file]
+		indent := float32(16)
+		if strings.HasSuffix(f.Group, worktreeGroupSuffix) {
+			indent = outlineIndent
+		}
 		row := ui.Row(c.Key("or " + f.Key)).FillWidth().AlignItems(ui.Stretch)
 		hovered := row.Hovered()
 		if hovered {
 			row.Background(theme.Hover)
 		}
 		row.Children(func() {
-			b := ui.ButtonBase(c.Key("o "+f.Key)).Justify(ui.Start).Grow(1).MinWidth(0).Padding(1, 0, 1, 16).Gap(8).Label("outline " + f.Group + "/" + f.Path)
+			b := ui.ButtonBase(c.Key("o "+f.Key)).Justify(ui.Start).Grow(1).MinWidth(0).Padding(1, 0, 1, indent).Gap(8).Label("outline " + f.Group + "/" + f.Path)
 			if b.Clicked() {
 				stream.ScrollToFile(e.file)
 			}
