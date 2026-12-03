@@ -464,7 +464,57 @@ func (p *Page) outlineList(c *ui.Context) {
 			return rowLabel(r.Key, r.Repo)
 		}
 		return key
-	}, p.fileStats, p.outlineW())
+	}, p.fileStats, p.outlineDiscard, p.outlineW())
+}
+
+// outlineDiscard is, on a file listed for its uncommitted changes alone, the button that discards them, in place of the
+// line bar while the row is hovered. Nothing brings the changes back, so it asks in place first: the button turns into
+// the action's name, a second click runs it, leaving the row takes the question back.
+func (p *Page) outlineDiscard(c *ui.Context, hovered bool, sf diffview.StreamFile) bool {
+	f, ok := sf.Source.(session.AggFile)
+	if !ok {
+		return false
+	}
+	worktree := p.worktreeOf(f)
+	if worktree == "" {
+		return false
+	}
+	key := fileKey(f)
+	if !hovered {
+		if p.discardKey == key {
+			p.discardKey = ""
+		}
+		return false
+	}
+	w := tr.Of(c)
+	if p.discardKey != key {
+		if widgets.RowIconButton(c.Key("discard "+key), theme.IconUndo, discardLabel(w, f)).Clicked() {
+			p.discardKey = key
+		}
+		return true
+	}
+	text, detail := w.DiscardOK, w.DiscardDetail
+	if newFile(f) {
+		text, detail = w.DeleteOK, w.DeleteDetail
+	}
+	if widgets.RowDangerButton(c.Key("discard ok "+key), text, detail).Clicked() {
+		p.discardKey = ""
+		discard(p, worktree, f, func() {
+			p.clearChanges()
+			p.reload()
+		})
+	}
+	return true
+}
+
+// worktreeOf is the worktree whose uncommitted changes f is listed for alone, "" when it is not: a committed file that
+// also has uncommitted changes stands for its commits.
+func (p *Page) worktreeOf(f session.AggFile) string {
+	if !f.Uncommitted || (!f.Worktree && f.Commits > 0) {
+		return ""
+	}
+	r, _ := p.rowOf(f.Key)
+	return r.Worktree
 }
 
 // outlineW is the outline's width: as the user dragged it, else outlineWidth.
@@ -481,7 +531,10 @@ const (
 	splitOutline
 )
 
-func streamOutline(c *ui.Context, stream *diffview.Stream, state *ui.ListState, label func(string) string, stats func(int) (int, int, bool), width float32) {
+// act, when set, may draw a file's button in place of its line bar and reports whether it did; hovered tells whether
+// the pointer is over the file's row.
+func streamOutline(c *ui.Context, stream *diffview.Stream, state *ui.ListState, label func(string) string, stats func(int) (int, int, bool),
+	act func(c *ui.Context, hovered bool, f diffview.StreamFile) bool, width float32) {
 	files := stream.Files()
 	type entry struct {
 		repo string
@@ -520,23 +573,37 @@ func streamOutline(c *ui.Context, stream *diffview.Stream, state *ui.ListState, 
 			return
 		}
 		f := files[e.file]
-		b := ui.ButtonBase(c.Key("o "+f.Key)).Justify(ui.Start).FillWidth().Padding(1, 16, 1, 16).Gap(8).Label("outline " + f.Group + "/" + f.Path)
-		if b.Hovered() {
-			b.Background(theme.Hover)
+		row := ui.Row(c.Key("or " + f.Key)).FillWidth().AlignItems(ui.Stretch)
+		hovered := row.Hovered()
+		if hovered {
+			row.Background(theme.Hover)
 		}
-		if b.Clicked() {
-			stream.ScrollToFile(e.file)
-		}
-		b.Children(func() {
-			color := theme.Text4
-			if e.file == cur {
-				color = theme.TextStrong
+		row.Children(func() {
+			b := ui.ButtonBase(c.Key("o "+f.Key)).Justify(ui.Start).Grow(1).MinWidth(0).Padding(1, 0, 1, 16).Gap(8).Label("outline " + f.Group + "/" + f.Path)
+			if b.Clicked() {
+				stream.ScrollToFile(e.file)
 			}
-			ui.Text(c, path.Base(f.Path)).FontSize(theme.FSSmall).TextColor(color).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-			ui.Row(c).Width(46).Shrink(0).Children(func() {
-				if add, del, ok := stats(e.file); ok && add+del > 0 {
-					ratioBar(c, add, del)
+			b.Children(func() {
+				color := theme.Text4
+				if e.file == cur {
+					color = theme.TextStrong
 				}
+				ui.Text(c, path.Base(f.Path)).FontSize(theme.FSSmall).TextColor(color).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+			})
+			// The bar's slot scrolls to the file too, unless act puts its button there.
+			ui.Row(c).MinWidth(46+8+16).Shrink(0).Padding(0, 16, 0, 8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+				if act != nil && act(c, hovered, f) {
+					return
+				}
+				bar := ui.ButtonBase(c.Key("ob " + f.Key)).Justify(ui.Start).Width(46).FillHeight().Padding(0).Label("outline bar " + f.Group + "/" + f.Path)
+				if bar.Clicked() {
+					stream.ScrollToFile(e.file)
+				}
+				bar.Children(func() {
+					if add, del, ok := stats(e.file); ok && add+del > 0 {
+						ratioBar(c, add, del)
+					}
+				})
 			})
 		})
 	}).Width(width).Shrink(0).FillHeight().Background(theme.Rail).Padding(12, 0, 12, 0)

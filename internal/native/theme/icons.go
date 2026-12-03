@@ -46,6 +46,7 @@ var (
 	IconExpandAll    = lucide(1.75, `<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>`)
 	IconFoldVertical = lucide(1.75, `<path d="M12 2v6m-3-3 3 3 3-3M12 22v-6m-3 3 3-3 3 3M4 12h16"/>`)
 	IconFoldAll      = lucide(1.75, `<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>`)
+	IconUndo         = lucide(1.5, `<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>`)
 	IconHistory      = lucide(1.5, `<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>`)
 	IconAuthor       = lucide(1.5, `<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>`)
 	IconMore         = lucide(1.75, `<circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" />`)

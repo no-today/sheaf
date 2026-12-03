@@ -42,7 +42,7 @@ Change the test when the rule changes; do not work around it.
 
 ## Rules not covered by tests
 
-- Write to a user's repo only with whitelisted commands, only from an action the user confirmed. Never auto-stash, never force-push, never touch a directory with uncommitted changes, except discarding the one file the user confirmed on the uncommitted page. App data stays in the app directory (the two CLI symlinks, /usr/local/bin/sheaf and /usr/local/share/zsh/site-functions/_sheaf, installed from Settings › General, are the exceptions).
+- Write to a user's repo only with whitelisted commands, only from an action the user confirmed. Never auto-stash, never force-push, never touch a directory with uncommitted changes, except discarding the one file the user confirmed on the uncommitted page or in the requirement outline. App data stays in the app directory (the two CLI symlinks, /usr/local/bin/sheaf and /usr/local/share/zsh/site-functions/_sheaf, installed from Settings › General, are the exceptions).
 - Business computation lives in `session` and below. The UI pages rows by visible range; long lists and diffs use mygo's virtual controls.
 - Reversible actions (delete, overwrite, remove) get a 5-second undo Toast, not a confirmation dialog; irreversible ones (discarding uncommitted changes) are confirmed first.
 - Budgets (a large workspace: 35 repos, 230k commits): memory ≤ 500 MB, first index ≤ 60 s, filter results within 50 ms, requirement switch within 100 ms.

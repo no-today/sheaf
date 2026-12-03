@@ -127,6 +127,8 @@ type Page struct {
 	reread    int                                    // bumped by a forced read: the diffs are read again too
 	statsSeq  int
 	outline   ui.ListState
+	// discardKey is the fileKey of the outline file whose discard is being confirmed; "" none.
+	discardKey string
 
 	stopPrefetch context.CancelFunc // ends the running prefetch of the other requirements
 

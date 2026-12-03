@@ -446,11 +446,7 @@ func newFile(f session.AggFile) bool { return f.Untracked || f.Status == "A" }
 
 // menu adds 丢弃改动 (删除文件 for a new file) to a file's menu; choosing it asks to confirm below the file, where.
 func (d *dirtyPage) menu(m *ui.Menu, w *words, f session.AggFile, where string) {
-	label := w.DiscardFile
-	if newFile(f) {
-		label = w.DeleteFile
-	}
-	if m.Item(label).Chosen() {
+	if m.Item(discardLabel(w, f)).Chosen() {
 		d.discard, d.discardAt = fileKey(f), where
 	}
 }
@@ -466,7 +462,7 @@ func (d *dirtyPage) anchor(c *ui.Context, w *words, row ui.Element, f session.Ag
 	if newFile(f) {
 		q.Title, q.Detail, q.OK = fill(w.DeleteTitle, "name", name), w.DeleteDetail, w.DeleteOK
 	}
-	q.OnOK = func() { d.run(f, name) }
+	q.OnOK = func() { discard(d.page, f.Key, f, func() { d.load(d.page) }) }
 	open := true
 	widgets.ConfirmPopover(c, row, &open, q)
 	if !open {
@@ -474,24 +470,31 @@ func (d *dirtyPage) anchor(c *ui.Context, w *words, row ui.Element, f session.Ag
 	}
 }
 
-// run discards f's uncommitted changes, then reads the directories again.
-func (d *dirtyPage) run(f session.AggFile, name string) {
-	p := d.page
+// discardLabel names the discard of f: deleting it when it is new.
+func discardLabel(w *words, f session.AggFile) string {
+	if newFile(f) {
+		return w.DeleteFile
+	}
+	return w.DiscardFile
+}
+
+// discard drops f's uncommitted changes in worktree, tells how it went, then calls after.
+func discard(p *Page, worktree string, f session.AggFile, after func()) {
 	s, ctx := p.s, p.h.Caller()
-	deleted := newFile(f)
+	name := path.Base(f.Path)
 	go func() {
-		err := s.Discard(ctx, f.Key, f.Path)
+		err := s.Discard(ctx, worktree, f.Path)
 		p.h.Update(func() {
 			w := p.words()
 			switch {
 			case err != nil:
 				p.h.Toasts().TaskError(fill(w.DiscardFailed, "reason", err.Error()))
-			case deleted:
+			case newFile(f):
 				p.h.Toasts().Show(fill(w.Deleted, "name", name))
 			default:
 				p.h.Toasts().Show(fill(w.Discarded, "name", name))
 			}
-			d.load(p)
+			after()
 		})
 	}()
 }

@@ -88,6 +88,32 @@ func IconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
 	return b
 }
 
+// RowIconButton is a borderless icon button small enough to sit in a list row without making it taller; label is its
+// tooltip and accessible name.
+func RowIconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
+	b := ui.ButtonBase(c).Size(theme.HButton, theme.FSSmall+6).Padding(0).Radius(theme.RButton).Center().Shrink(0).
+		Cursor(ui.CursorPointer).FocusRingColor(theme.Accent).Label(label).Tooltip(label)
+	color := theme.Text3
+	if b.Hovered() || b.Pressed() {
+		color = theme.Text
+		b.Background(theme.StripeOn)
+	}
+	b.Children(func() { ui.Icon(c, icon).FontSize(theme.IconS).TextColor(color) })
+	return b
+}
+
+// RowDangerButton is the in-place second step of an action that cannot be undone, sized like RowIconButton: text says
+// what it does, detail is its tooltip.
+func RowDangerButton(c *ui.Context, text, detail string) ui.Element {
+	b := ui.ButtonBase(c).Height(theme.FSSmall+6).PaddingX(6).Radius(theme.RButton).Border(1, theme.DangerTxt).Center().Shrink(0).
+		Cursor(ui.CursorPointer).FocusRingColor(theme.Accent).Label(text).Tooltip(detail)
+	if b.Hovered() || b.Pressed() {
+		b.Background(theme.StripeOn)
+	}
+	b.Children(func() { ui.Text(c, text).FontSize(theme.FSSmall).TextColor(theme.DangerTxt).SingleLine() })
+	return b
+}
+
 func iconButton(c *ui.Context, label string) ui.Element {
 	b := ui.ButtonBase(c).Size(theme.HButton, theme.HButton).Padding(0).Radius(theme.RButton).Border(1, theme.Line).Center().Shrink(0).
 		Cursor(ui.CursorPointer).FocusRingColor(theme.Accent).Label(label).Tooltip(label)
