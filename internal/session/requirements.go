@@ -119,7 +119,8 @@ func (s *Session) Requirements(ctx context.Context) ([]Requirement, error) {
 		list[i].Archived = slices.Contains(archived, list[i].ID)
 		if list[i].Archived {
 			list[i].Stage = StageArchived
-			list[i].Changed = list[i].dirty || list[i].Latest > at[list[i].ID]
+			// A newer commit of a requirement merged all the way leaves nothing to do: only work still to merge counts.
+			list[i].Changed = list[i].dirty || list[i].Latest > at[list[i].ID] && list[i].Progress != StageLanded
 		}
 	}
 	slices.SortStableFunc(list, func(a, b Requirement) int {

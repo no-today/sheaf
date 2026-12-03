@@ -397,21 +397,20 @@ func candidateOf(list []Candidate, id string) Candidate {
 func TestArchivedRequirementChangedByNewerWork(t *testing.T) {
 	s, _ := requirementFixture(t)
 	stagesOf(t, s)
-	const id = "LAND-1001"
-	changed := func() bool {
-		t.Helper()
-		return stagesOf(t, s)[id].Changed
-	}
+	const id = "PEND-1001" // pushed, not merged
 	for _, c := range []struct {
 		name  string
+		id    string
 		at    time.Time
 		clear bool // the archive time was never kept, as in configs from before it was
 		want  bool
 	}{
-		{"archived after its last commit", time.Now().Add(time.Hour), false, false},
-		{"a commit newer than archiving", time.Unix(1, 0), false, true},
-		{"no kept time: archived now", time.Now().Add(time.Hour), true, false},
+		{"archived after its last commit", id, time.Now().Add(time.Hour), false, false},
+		{"a commit newer than archiving", id, time.Unix(1, 0), false, true},
+		{"a newer commit, merged all the way", "LAND-1001", time.Unix(1, 0), false, false},
+		{"no kept time: archived now", id, time.Now().Add(time.Hour), true, false},
 	} {
+		id := c.id
 		s.opts.Now = func() time.Time { return c.at }
 		if err := s.ArchiveRequirement(id, true); err != nil {
 			t.Fatal(err)
@@ -421,7 +420,7 @@ func TestArchivedRequirementChangedByNewerWork(t *testing.T) {
 			s.cfg.ArchivedAt = nil
 			s.mu.Unlock()
 		}
-		if got := changed(); got != c.want {
+		if got := stagesOf(t, s)[id].Changed; got != c.want {
 			t.Errorf("%s: changed=%v want %v", c.name, got, c.want)
 		}
 		s.mu.Lock()
@@ -431,8 +430,10 @@ func TestArchivedRequirementChangedByNewerWork(t *testing.T) {
 			t.Errorf("%s: archived at %d want %d", c.name, kept, c.at.Unix())
 		}
 	}
-	if err := s.ArchiveRequirement(id, false); err != nil {
-		t.Fatal(err)
+	for _, id := range []string{id, "LAND-1001"} {
+		if err := s.ArchiveRequirement(id, false); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if got := stagesOf(t, s)[id]; got.Changed || len(s.cfg.ArchivedAt) != 0 {
 		t.Errorf("restored: %+v archivedAt=%v", got, s.cfg.ArchivedAt)
