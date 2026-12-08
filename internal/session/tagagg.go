@@ -290,7 +290,14 @@ func planRepo(r *index.Repo, commits, candidates []int32, baseName, mainName, ov
 	on := r.Range(h, a.base)
 	a.scope = slices.DeleteFunc(slices.Clone(commits), func(c int32) bool { return !on.Has(c) })
 	if a.view.BranchFrom != FromOverride && a.view.Ahead == 0 {
-		if scope := mergedScope(r, candidates, h, a.base); len(scope) > 0 {
+		scope := mergedScope(r, candidates, h, a.base)
+		if len(scope) == 0 && named != nil {
+			// A requirement branch rebased onto the base after landing (or fast-forwarded) holds nothing of its own, so no
+			// merge tells its range; the requirement's commits name it, so the ones in the base are its work.
+			in := r.Range(a.base, -1)
+			scope = slices.DeleteFunc(slices.Clone(candidates), func(c int32) bool { return !in.Has(c) })
+		}
+		if len(scope) > 0 {
 			a.commits, a.scope = scope, scope
 			a.files = slices.DeleteFunc(slices.Clone(scope), func(c int32) bool { return len(r.Parents(c)) > 1 })
 			a.branch = -1

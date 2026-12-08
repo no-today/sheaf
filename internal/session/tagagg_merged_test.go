@@ -390,3 +390,56 @@ func TestMergedBranchNameWithoutBranchCondition(t *testing.T) {
 		})
 	}
 }
+
+// A requirement branch rebased onto the base after landing points into the base and holds nothing of its own; while a
+// release merge keeps the requirement from counting as merged, its work in the base still shows, commit by commit.
+func TestTagAggRequirementBranchEmptiedByRebase(t *testing.T) {
+	for _, mode := range []string{"rebased after merge", "fast forward"} {
+		t.Run(mode, func(t *testing.T) {
+			testutil.Isolate(t)
+			ctx := context.Background()
+			root := t.TempDir()
+			r := testutil.NewRepo(t, filepath.Join(root, "repo"))
+			r.Commit("base", map[string]string{"base.txt": "base\n"})
+			r.Git("checkout", "-q", "-b", "feat-YT1")
+			r.Commit("YT1 one", map[string]string{"feature.txt": "one\n"})
+			r.Commit("YT1 two", map[string]string{"feature.txt": "two\n"})
+			// Merged into release but not into master: the requirement still has a commit outside the base.
+			r.Git("checkout", "-q", "-b", "release", "master")
+			r.Merge("feat-YT1", "Merge branch 'feat-YT1' into release")
+			r.Git("checkout", "-q", "master")
+			if mode == "fast forward" {
+				r.Git("merge", "-q", "--ff-only", "feat-YT1")
+			} else {
+				r.Merge("feat-YT1", "land feature")
+				r.Commit("later", map[string]string{"later.txt": "later\n"})
+				r.Git("checkout", "-q", "feat-YT1")
+				r.Git("rebase", "-q", "master")
+				r.Git("checkout", "-q", "master")
+			}
+			s, err := Open(ctx, root, Options{DataDir: t.TempDir(), CacheDir: t.TempDir()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if err := s.Refresh(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SetRequirement(`YT\d+`); err != nil {
+				t.Fatal(err)
+			}
+			in := TagAggInput{Cond: &query.Conditions{Q: "YT1", Authors: []string{}}, Base: "master", Requirement: "YT1"}
+			res, err := s.TagAgg(ctx, in)
+			if err != nil || len(res.Repos) != 1 {
+				t.Fatalf("overview %+v, %v", res, err)
+			}
+			if a := res.Repos[0]; a.BranchFrom != FromMerged || a.Commits != 2 || a.Branch != "" {
+				t.Errorf("row %+v, want the two YT1 commits as merged", a)
+			}
+			files, err := s.TagAggFiles(ctx, in)
+			if err != nil || len(files) != 1 || files[0].Path != "feature.txt" {
+				t.Fatalf("files %+v, %v", files, err)
+			}
+		})
+	}
+}
