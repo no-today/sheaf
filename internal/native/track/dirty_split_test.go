@@ -70,15 +70,17 @@ func TestUnassignedSplitDefaultAndResizeStayWithinPage(t *testing.T) {
 			divider = a.Bounds
 		}
 	}
-	if divider.H != 1 || d.topHeight < 134 || d.topHeight > 900*0.4 {
+	// The splitter reports its drag handle, centred on the 1 DIP line.
+	line := divider.Y + (divider.H-1)/2
+	if divider.H == 0 || divider.H > 8 || d.topHeight < 134 || d.topHeight > 900*0.4 {
 		t.Fatalf("default split height %v, divider %+v", d.topHeight, divider)
 	}
 	for _, a := range h.TT.AccessAll() {
-		if a.Role == ui.RoleRow && a.Bounds.Y < divider.Y && a.Bounds.Y+a.Bounds.H > divider.Y {
+		if a.Role == ui.RoleRow && a.Bounds.Y < line && a.Bounds.Y+a.Bounds.H > line {
 			t.Errorf("directory row clipped by default split: %+v, divider %+v", a, divider)
 		}
 	}
-	h.TT.ClickAt(divider.X+divider.W/2, divider.Y)
+	h.TT.ClickAt(divider.X+divider.W/2, line)
 	h.TT.Key(0, ui.KeyDown)
 	h.TT.Frame()
 	resized := d.topHeight
