@@ -58,6 +58,8 @@ type Repo struct {
 	byOid   map[gitcli.Oid]int32
 	refOnce sync.Once
 	refsAt  map[int32][]int32 // commit -> indices into Refs
+	ancMu   sync.Mutex
+	anc     map[string]Set // sorted heads -> Ancestors
 }
 
 type Ref struct {

@@ -133,7 +133,6 @@ type Session struct {
 	cover       coverCache
 	reqs        reqCache
 	disc        discCache
-	reach       reachCache
 	remerge     remergeCache
 	stats       statsCache
 	latest      calls           // git-backed calls: a new one cancels the previous of its kind
@@ -158,7 +157,7 @@ type Session struct {
 }
 
 type result struct {
-	eng  *engine.Engine
+	ix   *index.Index // not the engine: its search text is as large as the index, and a result outlives several versions
 	m    *query.Matcher
 	rows []index.CommitRef
 	// resolved marks the merge commits of rows that someone edited while merging (Row.Resolved).
@@ -424,9 +423,10 @@ func (s *Session) applyScan(ctx context.Context, seq int, repos []discover.Repo,
 			s.Go(func() { s.RefreshDirty(s.ctx, nil, false) })
 		}
 		s.mu.Lock()
+		prev := s.eng
 		var old *index.Index
-		if s.eng != nil {
-			old = s.eng.Index()
+		if prev != nil {
+			old = prev.Index()
 		}
 		s.mu.Unlock()
 		var ix *index.Index
@@ -436,7 +436,7 @@ func (s *Session) applyScan(ctx context.Context, seq int, repos []discover.Repo,
 		})
 		if err == nil {
 			if old == nil || len(d.Changed) > 0 {
-				eng := engine.New(ix)
+				eng := engine.Update(prev, ix)
 				s.mu.Lock()
 				s.eng = eng
 				s.indexGen++
@@ -717,7 +717,7 @@ func (s *Session) Query(c query.Conditions) (QueryResult, error) {
 			return eng.Count(mx, bases)
 		})
 	}
-	stored := &result{eng: eng, m: m, rows: res.Rows}
+	stored := &result{ix: eng.Index(), m: m, rows: res.Rows}
 	out.ID = s.results.put(stored)
 	return out, nil
 }
@@ -732,9 +732,8 @@ func (s *Session) Rows(id, offset, limit int) ([]Row, error) {
 	}
 	page := r.rows[offset:min(len(r.rows), offset+limit)]
 	out := make([]Row, len(page))
-	ix := r.eng.Index()
 	for k, c := range page {
-		out[k] = rowOf(ix, c, r.m)
+		out[k] = rowOf(r.ix, c, r.m)
 		out[k].Resolved = r.resolved[c]
 	}
 	return out, nil

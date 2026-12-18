@@ -68,7 +68,7 @@ func (s *Session) planStage(a *aggRepo) {
 			continue
 		}
 		v.Stage = MergeStage(step)
-		ancestors := s.reachOf(a.r, []int32{line})
+		ancestors := a.r.Ancestors(line)
 		patch := s.patchCover(a, line, ancestors)
 		if slices.ContainsFunc(a.own, func(commit int32) bool { return !ancestors.Has(commit) && !patch(commit) }) {
 			next = v.Stage

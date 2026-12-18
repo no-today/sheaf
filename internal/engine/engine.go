@@ -2,6 +2,7 @@
 package engine
 
 import (
+	"bytes"
 	"runtime"
 	"slices"
 	"sort"
@@ -21,41 +22,77 @@ type Engine struct {
 	pathLower []string
 }
 
-func New(ix *index.Index) *Engine {
-	e := &Engine{ix: ix, lower: make([][]string, len(ix.Repos)), pathLower: make([]string, len(ix.Paths))}
+func New(ix *index.Index) *Engine { return Update(nil, ix) }
+
+// Update is New that shares with prev (may be nil) the search text of the commits and paths both versions hold. Every
+// ref that moves makes a version, and the text is as large as the index itself.
+func Update(prev *Engine, ix *index.Index) *Engine {
+	e := &Engine{ix: ix, lower: make([][]string, len(ix.Repos))}
 	// In parallel chunks: every index update and scope switch waits for this (a large workspace with 35 repos and 230k commits: 90 ms in one goroutine).
 	const chunk = 8192
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, runtime.NumCPU())
-	run := func(f func()) {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func() {
-			defer wg.Done()
-			defer func() { <-sem }()
-			f()
-		}()
-	}
-	for k, r := range ix.Repos {
-		e.lower[k] = make([]string, r.N())
-		tail := " " + strings.ToLower(r.Name)
-		for lo := 0; lo < r.N(); lo += chunk {
-			run(func() {
-				for i := lo; i < min(lo+chunk, r.N()); i++ {
-					e.lower[k][i] = strings.ToLower(r.Subject[i]) + " " + r.Oid(int32(i)).String() + tail
+	run := func(from, to int, f func(i int)) {
+		for lo := from; lo < to; lo += chunk {
+			wg.Add(1)
+			sem <- struct{}{}
+			go func() {
+				defer wg.Done()
+				defer func() { <-sem }()
+				for i := lo; i < min(lo+chunk, to); i++ {
+					f(i)
 				}
-			})
+			}()
 		}
 	}
-	for lo := 0; lo < len(ix.Paths); lo += chunk {
-		run(func() {
-			for i := lo; i < min(lo+chunk, len(ix.Paths)); i++ {
-				e.pathLower[i] = strings.ToLower(ix.Paths[i])
-			}
+	for k, r := range ix.Repos {
+		kept := prev.lowerOf(r)
+		if len(kept) == r.N() {
+			e.lower[k] = kept
+			continue
+		}
+		lower := make([]string, r.N())
+		copy(lower, kept)
+		e.lower[k] = lower
+		tail := " " + strings.ToLower(r.Name)
+		run(len(kept), r.N(), func(i int) {
+			lower[i] = strings.ToLower(r.Subject[i]) + " " + r.Oid(int32(i)).String() + tail
 		})
+	}
+	kept := prev.pathLowerOf(ix.Paths)
+	if len(kept) == len(ix.Paths) {
+		e.pathLower = kept
+	} else {
+		e.pathLower = make([]string, len(ix.Paths))
+		copy(e.pathLower, kept)
+		run(len(kept), len(ix.Paths), func(i int) { e.pathLower[i] = strings.ToLower(ix.Paths[i]) })
 	}
 	wg.Wait()
 	return e
+}
+
+// lowerOf is the search text e has of r's first commits: all of e's version of r when r only appended to it, else none
+// (the repo is new, renamed, or was read from scratch).
+func (e *Engine) lowerOf(r *index.Repo) []string {
+	if e == nil {
+		return nil
+	}
+	k := slices.IndexFunc(e.ix.Repos, func(o *index.Repo) bool { return o.GitDir == r.GitDir })
+	if k < 0 {
+		return nil
+	}
+	if o := e.ix.Repos[k]; o != r && (o.Name != r.Name || !bytes.HasPrefix(r.Hash, o.Hash)) {
+		return nil
+	}
+	return e.lower[k]
+}
+
+// pathLowerOf is the same of the paths.
+func (e *Engine) pathLowerOf(paths []string) []string {
+	if e == nil || len(e.ix.Paths) > len(paths) || !slices.Equal(e.ix.Paths, paths[:len(e.ix.Paths)]) {
+		return nil
+	}
+	return e.pathLower
 }
 
 func (e *Engine) Index() *index.Index { return e.ix }

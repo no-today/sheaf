@@ -190,7 +190,7 @@ func (b *builder) read(ctx context.Context, r *Repo, include, exclude []gitcli.O
 		r.Time = append(r.Time, c.Time)
 		r.Author = append(r.Author, b.str(c.Author))
 		r.Email = append(r.Email, b.str(strings.ToLower(c.Email)))
-		r.Subject = append(r.Subject, c.Subject)
+		r.Subject = append(r.Subject, strings.Clone(c.Subject)) // not the whole log line it is cut from
 		for _, f := range c.Files {
 			r.File = append(r.File, b.path(f.Path))
 			r.Stat = append(r.Stat, f.Status)

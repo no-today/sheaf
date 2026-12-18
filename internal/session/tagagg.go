@@ -504,7 +504,7 @@ func (s *Session) TagAgg(ctx context.Context, in TagAggInput) (TagAggResult, err
 	t := p.tag
 	out := TagAggResult{Tag: TagView{Name: t.Name, Cond: t.Cond}, Repos: []AggRepo{}, Commits: len(p.scoped(""))}
 	out.Tag.Count = len(p.rows)
-	out.ResultID = s.results.put(&result{eng: p.eng, m: p.m, rows: p.rows})
+	out.ResultID = s.results.put(&result{ix: p.eng.Index(), m: p.m, rows: p.rows})
 	for _, a := range p.repos {
 		out.Repos = append(out.Repos, a.view)
 		out.Files += a.view.Files
@@ -868,7 +868,7 @@ func (s *Session) TagAggCommits(in TagAggInput, row string, merges bool) (AggCom
 		out.Merges = n - len(rows)
 	}
 	out.Total = len(rows)
-	out.ResultID = s.results.put(&result{eng: p.eng, m: p.m, rows: rows, resolved: resolved})
+	out.ResultID = s.results.put(&result{ix: p.eng.Index(), m: p.m, rows: rows, resolved: resolved})
 	return out, nil
 }
 
@@ -910,5 +910,5 @@ func (s *Session) TagAggDown(in TagAggInput, row string) (AggCommits, error) {
 		}
 		slices.SortStableFunc(rows, func(x, y index.CommitRef) int { return cmp.Compare(a.r.Time[y.I], a.r.Time[x.I]) })
 	}
-	return AggCommits{Total: len(rows), ResultID: s.results.put(&result{eng: p.eng, m: p.m, rows: rows})}, nil
+	return AggCommits{Total: len(rows), ResultID: s.results.put(&result{ix: p.eng.Index(), m: p.m, rows: rows})}, nil
 }

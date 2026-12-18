@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -19,6 +20,9 @@ type FileStat struct {
 	Del    int    `json:"del"`
 	Binary bool   `json:"binary"`
 }
+
+// statsLimit bounds the cache: past it, everything is dropped and counted again on demand.
+const statsLimit = 1024
 
 // statsCache keeps the counts of each row, sharing an in-flight read between the file list and line counts.
 type statsCache struct {
@@ -37,6 +41,14 @@ type statsKey struct {
 	epoch         uint64 // the working directory's invalidations (dirtyTracker.epochOf); 0 without one
 }
 
+// What statsKey.to says of counts up to the files on disk, instead of a commit.
+const (
+	toWorktree     = "worktree"
+	toHeadWorktree = "head-worktree"
+)
+
+func (k statsKey) ofWorktree() bool { return k.to == toWorktree || k.to == toHeadWorktree }
+
 // load reads k once for every caller that asks while the read is in flight.
 func (c *statsCache) load(ctx context.Context, k statsKey, read func() ([]FileStat, error)) ([]FileStat, error) {
 	c.mu.Lock()
@@ -54,7 +66,10 @@ func (c *statsCache) load(ctx context.Context, k statsKey, read func() ([]FileSt
 		}
 	}
 	v := &statsRead{done: make(chan struct{})}
-	if c.m == nil {
+	if k.epoch > 0 { // the directory changed since: its older counts are never asked for again
+		maps.DeleteFunc(c.m, func(o statsKey, _ *statsRead) bool { return o.dir == k.dir && o.epoch < k.epoch && o.ofWorktree() })
+	}
+	if c.m == nil || len(c.m) >= statsLimit {
 		c.m = map[statsKey]*statsRead{}
 	}
 	c.m[k] = v
@@ -62,7 +77,7 @@ func (c *statsCache) load(ctx context.Context, k statsKey, read func() ([]FileSt
 
 	v.files, v.err = read()
 	c.mu.Lock()
-	if v.err != nil {
+	if v.err != nil && c.m[k] == v {
 		delete(c.m, k)
 	}
 	close(v.done)
@@ -107,7 +122,7 @@ func (s *Session) rowStats(ctx context.Context, a *aggRepo) ([]FileStat, error) 
 		if a.branch >= 0 {
 			head = a.r.Oid(a.branch).String()
 		}
-		key = statsKey{dir: wt, from: head, to: "head-worktree", epoch: s.dirty.epochOf(wt)}
+		key = statsKey{dir: wt, from: head, to: toHeadWorktree, epoch: s.dirty.epochOf(wt)}
 		read = func() ([]FileStat, error) {
 			files, err := s.worktreeDiffFiles(ctx, a)
 			if err != nil {
@@ -130,7 +145,7 @@ func (s *Session) rowStats(ctx context.Context, a *aggRepo) ([]FileStat, error) 
 		}
 	case a.base >= 0 && a.branch >= 0 && a.view.Worktree != "" && a.mode != DiffBase && a.mode != DiffStage:
 		wt := a.view.Worktree
-		key = statsKey{dir: wt, from: a.r.Oid(a.base).String(), to: "worktree", epoch: s.dirty.epochOf(wt)}
+		key = statsKey{dir: wt, from: a.r.Oid(a.base).String(), to: toWorktree, epoch: s.dirty.epochOf(wt)}
 		read = func() ([]FileStat, error) { return statsOf(gitview.MergedNumstat(ctx, a.r, a.base, wt)) }
 	case a.base >= 0 && a.branch >= 0:
 		key = statsKey{dir: a.r.Dir, from: a.r.Oid(a.base).String(), to: a.r.Oid(a.branch).String()}

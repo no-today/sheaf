@@ -164,7 +164,7 @@ func (s *Session) UpdateRepos(ctx context.Context, names []string) error {
 		s.syncWatch(repos)
 	}
 	if len(d.Changed) > 0 {
-		next := engine.New(ix)
+		next := engine.Update(eng, ix)
 		s.mu.Lock()
 		s.eng = next
 		s.indexGen++

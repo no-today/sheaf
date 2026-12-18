@@ -350,7 +350,7 @@ func (s *Session) settleReport(ctx context.Context, id string) (*aggPlan, error)
 				}
 				line := releaseTip(a.r, cmp.Or(step.Branch, a.view.Main))
 				if line >= 0 {
-					s.patchCover(&a, line, s.reachOf(a.r, []int32{line}))
+					s.patchCover(&a, line, a.r.Ancestors(line))
 				}
 			}
 			for _, job := range a.jobs {
@@ -381,9 +381,9 @@ func (s *Session) reportStage(a *aggRepo, step MergeStep, position, count int) (
 	} else {
 		check.Ref, check.SHA, check.Remote = ref, a.r.Oid(line).String(), strings.HasPrefix(ref, "refs/remotes/")
 	}
-	anc := s.reachOf(a.r, nil)
+	anc := a.r.Ancestors()
 	if line >= 0 {
-		anc = s.reachOf(a.r, []int32{line})
+		anc = a.r.Ancestors(line)
 	}
 	for _, c := range a.own {
 		commit := CommitRef{SHA: a.r.Oid(c).String(), Subject: a.r.Subject[c]}

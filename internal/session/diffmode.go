@@ -69,10 +69,10 @@ func (s *Session) stageDiff(ctx context.Context, a *aggRepo, step MergeStep) err
 	}
 	a.own = s.ownCommits(a)
 	if a.branch >= 0 {
-		onBranch := s.reachOf(a.r, []int32{a.branch})
+		onBranch := a.r.Ancestors(a.branch)
 		a.own = slices.DeleteFunc(a.own, func(commit int32) bool { return !onBranch.Has(commit) })
 	}
-	ancestors := s.reachOf(a.r, []int32{line})
+	ancestors := a.r.Ancestors(line)
 	job := patchJob{r: a.r, line: line, paths: a.paths}
 	for _, commit := range a.own {
 		if !ancestors.Has(commit) && len(a.r.Parents(commit)) < 2 {

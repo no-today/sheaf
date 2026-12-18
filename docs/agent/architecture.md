@@ -33,6 +33,7 @@ One process; one window and one `session` per workspace (index, filters, config,
 
 - Columnar: 20-byte hashes, parents as per-repo indexes, changed files in one array, interned strings. Peak memory is under half of the naive structure.
 - Immutable in memory: updates build a new version and swap a pointer, so readers take no lock.
+- Every ref that moves makes a version, and a window stays open for days, so nothing long-lived may hold an old one: what is derived from a repo version is cached on that `index.Repo`, query results keep the index but not the engine, and a new engine shares the search text of unchanged commits (`TestOldIndexVersionsAreReleased`).
 - Branch relations and ahead / behind are computed from the index (ahead / behind for all worktrees is about 6 ms, against 500 ms+ through git). Diffs call git on demand.
 - Incremental: each repo remembers its ref tips and reads only what is new. After a force-push or rebase, old commits stay in the index but results are taken from the reachable set.
 - Added / removed line counts are not indexed; they are fetched when details open, to keep first index fast.
@@ -82,7 +83,9 @@ A switch is fast only from caches: `git status` per working directory (dropped b
 
 The 5d memory figures are the test process's peak footprint from `/usr/bin/time -l`. The heap after loading the index snapshot was about 71 MB.
 
-Not measured: cold disk after reboot, multiple windows, long runs. The index dominates the heap and lives with the window, so the app uses `SetGCPercent(50)` (`GOGC` wins) and releases free memory after first index settles.
+Long runs, 2026-12-18: the app on four large repos (about 97k commits) with a commit every half second stayed at 371–384 MB over 80 commits and settled at 264 MB (`footprint`).
+
+Not measured: cold disk after reboot, multiple windows. The index dominates the heap and lives with the window, so the app uses `SetGCPercent(50)` (`GOGC` wins) and releases free memory after first index settles.
 
 ## Test layers
 

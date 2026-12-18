@@ -127,7 +127,8 @@ func (s *Session) applyTracked(wait bool) bool {
 		s.mu.Unlock()
 		return false
 	}
-	old := s.eng.Index()
+	prev := s.eng
+	old := prev.Index()
 	kept, dropped, with := withoutIgnored(s.scanned, s.cfg.Ignored)
 	var paths []string
 	for _, r := range kept {
@@ -147,7 +148,7 @@ func (s *Session) applyTracked(wait bool) bool {
 		return false
 	}
 	if len(d.Changed) > 0 {
-		eng := engine.New(ix)
+		eng := engine.Update(prev, ix)
 		s.mu.Lock()
 		s.eng = eng
 		s.indexGen++

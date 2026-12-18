@@ -1,6 +1,7 @@
 package index
 
 import (
+	"fmt"
 	"slices"
 	"sort"
 )
@@ -61,6 +62,28 @@ func (r *Repo) RangeAll(heads []int32, base int32) Set {
 		stop = r.Reach([]int32{base}, nil)
 	}
 	return Set{r.Reach(heads, stop)}
+}
+
+// Ancestors is everything reachable from heads, kept for the next call: many rows ask for the same few lines (the main
+// branch, the release branch, everything on origin). The sets belong to this version of the repo and go away with it.
+func (r *Repo) Ancestors(heads ...int32) Set {
+	heads = slices.Clone(heads)
+	slices.Sort(heads)
+	k := fmt.Sprint(slices.Compact(heads))
+	r.ancMu.Lock()
+	set, ok := r.anc[k]
+	r.ancMu.Unlock()
+	if ok {
+		return set
+	}
+	set = r.RangeAll(heads, -1)
+	r.ancMu.Lock()
+	defer r.ancMu.Unlock()
+	if r.anc == nil {
+		r.anc = map[string]Set{}
+	}
+	r.anc[k] = set
+	return set
 }
 
 // AheadBehind is `git rev-list --left-right --count base...head` (ahead first).
