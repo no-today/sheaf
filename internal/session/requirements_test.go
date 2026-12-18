@@ -106,11 +106,11 @@ func TestRequirementStages(t *testing.T) {
 	// Uncommitted changes in the checked-out branch's working directory take it back to developing, and back again.
 	pend2, _ = filepath.EvalSymlinks(pend2) // the paths git reports
 	s.bg.Wait()                             // the dirty counts the refresh started would overwrite ours
-	s.dirty.set(pend2, 3)
+	s.dirty.set(pend2, s.dirty.ticket(), 3)
 	if r := stagesOf(t, s)["PEND-1002"]; r.Stage != StageDev {
 		t.Errorf("dirty working directory: %+v", r)
 	}
-	s.dirty.set(pend2, 0)
+	s.dirty.set(pend2, s.dirty.ticket(), 0)
 	if r := stagesOf(t, s)["PEND-1002"]; r.Stage != StagePending {
 		t.Errorf("clean again: %+v", r)
 	}
@@ -212,11 +212,11 @@ func TestRequirementWithoutCommits(t *testing.T) {
 	}
 	p, _ := filepath.EvalSymlinks(wt)
 	s.bg.Wait() // the dirty counts the refresh started would overwrite ours
-	s.dirty.set(p, 3)
+	s.dirty.set(p, s.dirty.ticket(), 3)
 	if got := stagesOf(t, s)["NEW-2001"]; got.Stage != StageDev || got.Repos != 2 {
 		t.Errorf("dirty: landed in a, uncommitted files in b: %+v", got)
 	}
-	s.dirty.set(p, 0)
+	s.dirty.set(p, s.dirty.ticket(), 0)
 	if got := stagesOf(t, s)["NEW-2001"]; got.Stage != StageLanded || got.Repos != 1 {
 		t.Errorf("clean: the working directory in b has nothing of it: %+v", got)
 	}
@@ -225,7 +225,7 @@ func TestRequirementWithoutCommits(t *testing.T) {
 		t.Errorf("a clean working directory named after a number holds nothing of it: %+v", r)
 	}
 	po, _ := filepath.EvalSymlinks(only)
-	s.dirty.set(po, 2)
+	s.dirty.set(po, s.dirty.ticket(), 2)
 	got = stagesOf(t, s)
 	if r, ok := got["ONLY-3002"]; !ok || r.Stage != StageDev || r.Repos != 1 || r.Title != "" {
 		t.Errorf("a number found only in a dirty branch name: %+v (found %v)", r, ok)

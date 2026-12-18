@@ -208,10 +208,14 @@ func (d *dirtyTracker) settleUnread(path string, g uint64) bool {
 	return true
 }
 
-// set records a count read outside a status run (the list of uncommitted files).
-func (d *dirtyTracker) set(path string, n int) {
+// set records a count read outside a status run (the list of uncommitted files), unless a status run that began after
+// ticket g has stored a newer one. It leaves at[path] alone: an overlapping status run must still report its change.
+func (d *dirtyTracker) set(path string, g uint64, n int) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if g < d.at[path] {
+		return
+	}
 	if d.n == nil {
 		d.at, d.n = map[string]uint64{}, map[string]int{}
 	}

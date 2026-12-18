@@ -217,6 +217,7 @@ func (s *Session) Uncommitted(ctx context.Context, worktree string) ([]FileStatu
 	if !s.worktreeKnown(worktree) {
 		return nil, fmt.Errorf("unknown worktree %q", worktree)
 	}
+	g := s.dirty.ticket()
 	fs, err := gitview.Uncommitted(ctx, worktree)
 	if err != nil {
 		return nil, err
@@ -225,7 +226,7 @@ func (s *Session) Uncommitted(ctx context.Context, worktree string) ([]FileStatu
 	for _, f := range fs {
 		seen[f.Path] = true
 	}
-	s.dirty.set(worktree, len(seen))
+	s.dirty.set(worktree, g, len(seen))
 	return fs, nil
 }
 

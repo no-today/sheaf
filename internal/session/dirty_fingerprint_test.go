@@ -1,6 +1,7 @@
 package session
 
 import (
+	"crypto/sha256"
 	"os"
 	"path/filepath"
 	"slices"
@@ -143,5 +144,40 @@ func TestDirtyFingerprintKeepsNewestRun(t *testing.T) {
 	}
 	if d.get("wt") != 2 {
 		t.Fatal("older run replaced the count")
+	}
+}
+
+// The list of uncommitted files may be read while a change arrives: its older count must not hide the files the
+// change's status run found, and must not keep that run from reporting them.
+func TestListCountDoesNotReplaceNewerStatus(t *testing.T) {
+	clean, edited := [sha256.Size]byte{1}, [sha256.Size]byte{2}
+	for _, tc := range []struct {
+		name      string
+		listFirst bool // the list read records its count before the status run does
+	}{{"list ends last", false}, {"list ends first", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var d dirtyTracker
+			d.store("wt", d.ticket(), 0, clean)
+			list, status := d.ticket(), d.ticket()
+			if tc.listFirst {
+				d.set("wt", list, 0)
+			}
+			if changed, _, stale := d.store("wt", status, 1, edited); !changed || stale {
+				t.Errorf("the status run's change is not reported: changed=%v stale=%v", changed, stale)
+			}
+			if !tc.listFirst {
+				d.set("wt", list, 0)
+			}
+			if n := d.get("wt"); n != 1 {
+				t.Errorf("count %d, want 1", n)
+			}
+		})
+	}
+	var d dirtyTracker
+	d.store("wt", d.ticket(), 1, edited)
+	status, list := d.ticket(), d.ticket()
+	d.set("wt", list, 0)
+	if changed, _, stale := d.store("wt", status, 0, clean); !changed || stale {
+		t.Errorf("a newer list read hides an overlapping run's change: changed=%v stale=%v", changed, stale)
 	}
 }

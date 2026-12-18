@@ -178,11 +178,11 @@ func TestRequirementOwnCommits(t *testing.T) {
 	}
 
 	// Uncommitted files: under a branch of another name they are nobody's; under the number's own they are its.
-	s.dirty.set(dirs["dev-hk"], 4)
+	s.dirty.set(dirs["dev-hk"], s.dirty.ticket(), 4)
 	if r := stagesOf(t, s)["DHKX-1001"]; r.Stage != StageLanded {
 		t.Errorf("dev-hk: %+v", r)
 	}
-	s.dirty.set(dirs["ghost"], 2)
+	s.dirty.set(dirs["ghost"], s.dirty.ticket(), 2)
 	if r := stagesOf(t, s)["GHOST-1001"]; r.Stage != StageDev || r.Repos != 1 {
 		t.Errorf("dirty working directory of the number: %+v", r)
 	}
